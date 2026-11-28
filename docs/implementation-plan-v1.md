@@ -636,6 +636,7 @@ flowchart TD
 | AC-M11.3-05 | Аудит содержит имя записи реестра, tenant, principal, результат; нет текстов и peer ID (SEC-18) |
 | AC-M11.3-06 | Сообщение с инструкцией вызвать другую запись или `propose` возвращается как данные, не меняет прав и не создаёт intent (SC-08 для `ext.call`) |
 | AC-M11.3-07 | Лимиты записи (`max_results`, таймаут, размер ответа) соблюдаются; flood-wait → `rate_limited` с `retry_after_s`; таймаут `ext.call` и каждой записи ≤ 20 с, меньше `TOOL_TIMEOUT` ContextForge (25 с) (решение владельца 2026-11-26: tool calls < 25 s) |
+| AC-M11.3-08 | Flood-wait и неудачная служебная проверка не переводят сессию в `error`; после flood-wait следующий вызов чтения работает без перезапуска сервиса; повторный `start()` на подключённом клиенте не вызывает `connect()` заново (тесты fake-транспорта; поведение найдено на живом прогоне) |
 
 ### M11.4 — Telegram: участники и профили
 
@@ -741,6 +742,8 @@ flowchart TD
 - каждый tool сервиса ≤ 20 с при общем `TOOL_TIMEOUT` ContextForge 25 с (`participants.collect` отдаёт курсор);
 - `/rpc` закрыт агентам прокси перед ContextForge (443 публикует только `/servers` и `/health`; 8443 — операторам по ACL, SEC-26);
 - `hub.execute` переименован в `hub.script.run` (запрет EFF-02 не ослаблен).
+
+Живой прогон 2026-11-28 (по сообщению оркестратора реализации, `reports/M11-LIVE.md` в ветке `claude/admiring-planck-vzys0x`): `participants.collect` через ContextForge на supergroup — порции и курсор работают; member/author/reactor `partial`, commenter `unavailable`, pii-полей 0; `rate_limited` с `retry_after_s`. Найден баг сессии после flood-wait, исправлен в сервисе (PR #2, #3), в спеку добавлено требование и AC-M11.3-08. Пилот ограничен `SCOPE_MAX = 3` чата, расширения `ext` в пилот не входят.
 
 Открыто:
 1. Часть MC-05 «обновление ContextForge» не проверяется: версий новее v1.1.1 нет; один нестабильный тест `test_mc03_timeout_after_the_request_was_sent` (обрыв соединения, повтор зелёный).
