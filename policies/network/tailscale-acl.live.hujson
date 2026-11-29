@@ -7,7 +7,7 @@
 		"tag:approval-ui":    ["autogroup:admin"], // Approval Web UI
 		"tag:approval-admin": ["autogroup:admin"], // Approval `admin` (kill switch, passkey invites)
 		"tag:agent":          ["autogroup:admin"], // agents calling the MCP gateway
-		"tag:mastra":         [],
+		"tag:mastra":         ["autogroup:admin"], // Signals (gxg_agents_v2 on Railway): the Hub MCP and Hermes on the owner's devices
 	},
 
 	"acls": [
@@ -21,6 +21,8 @@
 		{"action": "accept", "src": ["autogroup:owner", "autogroup:admin"], "dst": ["tag:approval-ui:443"]},
 		// operators only: Approval admin
 		{"action": "accept", "src": ["autogroup:owner", "autogroup:admin"], "dst": ["tag:approval-admin:443"]},
+		// Signals (owner decision 2026-11-29: one node for the Hub and Hermes): the MCP gateway and the Hermes A2A ports only
+		{"action": "accept", "src": ["tag:mastra"], "dst": ["tag:gateway:443", "autogroup:member:80,9595,9596,10000"]},
 	],
 
 	// Funnel stays for the owner's devices as before; tagged Hub nodes do not get it (SEC-27, AC-M14-04)
@@ -33,6 +35,8 @@
 	],
 
 	"tests": [
+		{"src": "tag:mastra", "accept": ["tag:gateway:443"]},
+		{"src": "tag:mastra", "deny": ["tag:gateway:8443", "tag:approval-ui:443", "tag:approval-admin:443"]},
 		{"src": "tag:agent", "accept": ["tag:gateway:443"]},
 		{"src": "tag:agent", "deny": ["tag:gateway:8443", "tag:approval-ui:443", "tag:approval-admin:443"]},
 
