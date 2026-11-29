@@ -49,7 +49,7 @@ GATEWAYS = {  # name -> upstream MCP url (Streamable HTTP)
     f"apify-{TENANT}": os.environ.get("GXG_APIFY_MCP", "https://mcp.apify.com?tools=" + ",".join(APIFY_TOOLS)),
 }
 SKIP = {g for g in os.environ.get("GXG_SKIP_GATEWAYS", "").split(",") if g}  # not deployed yet (e.g. kb-t-pilot)
-ALLOWED = {  # the tools the pilot agent may see and call (originalName); everything else stays unlisted and denied
+PILOT_ALLOWED = {  # the tools the pilot agent may see and call (originalName); everything else stays unlisted and denied
     "telegram.messages.search",
     "telegram.thread.read",
     "telegram.participants.collect",  # M11.4 live check: authors/reactors/commenters of large chats (collect grant)
@@ -61,6 +61,11 @@ ALLOWED = {  # the tools the pilot agent may see and call (originalName); everyt
     "kb.context.get",
     *APIFY_TOOLS,
 }
+AGENT_ALLOWED = {  # other agents of the tenant: their own tool sets (owner decision 2026-11-29: Signals agent)
+    "signals": {"telegram.chats.list", "telegram.participants.collect"},
+}
+ALLOWED = AGENT_ALLOWED.get(AGENT, PILOT_ALLOWED)
+SUFFIX = "" if AGENT == "pilot" else f"-{AGENT}"  # each agent its own virtual servers; the pilot keeps its names
 
 
 def items(resp, key):
@@ -170,7 +175,9 @@ def setup():
     out_servers = {}
     for gw_name, gw_id in ids.items():
         own = [t["id"] for t in listed if t["gateway"] == gw_id and t["original"] in ALLOWED]
-        name = f"vs-{gw_name}"
+        name = f"vs-{gw_name}{SUFFIX}"
+        if not own and name not in servers:  # an agent gets no empty server for a gateway it has no tool on
+            continue
         srv = servers.get(name) or api(
             "POST",
             "/v1/servers",
