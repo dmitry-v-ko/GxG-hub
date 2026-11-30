@@ -94,7 +94,7 @@ xfail_strict = true
 timeout = 600
 # `from scripts.ci import ...` in tests: mutmut tracks code by its dotted module name.
 # Test helpers of gxg-connector-kit (kit_testing.py); importlib mode does not add test dirs to sys.path.
-pythonpath = [".", "packages/gxg-connector-kit/tests", "connectors/telegram/archive"]
+pythonpath = [".", "tests/contract", "packages/gxg-connector-kit/tests", "connectors/telegram/archive"]
 markers = [
     "e2e: runs a CI script as a subprocess; mutmut deselects these (its trampolines do not reach child processes)",
 ]
@@ -144,7 +144,7 @@ no_implicit_optional = true
 strict_equality = true
 # scripts/ci is imported as `scripts.ci.*` (tests, mutmut), not as top-level modules.
 explicit_package_bases = true
-mypy_path = ["packages/gxg-connector-kit/src", "packages/gxg-connector-kit/tests", "approval/src", "approval/ui/src", "approval/notifier/src", "tools/gxg-policy/src", "connectors/demo/src", "connectors/telegram/src", "connectors/telegram/archive", ".", "approval/tests_db"]
+mypy_path = ["packages/gxg-connector-kit/src", "packages/gxg-connector-kit/tests", "approval/src", "approval/ui/src", "approval/notifier/src", "tools/gxg-policy/src", "connectors/demo/src", "connectors/telegram/src", "connectors/telegram/archive", ".", "tests/contract", "approval/tests_db"]
 
 [[tool.mypy.overrides]]
 # authlib ships no type information (types-Authlib is a separate, lagging stub package)
@@ -174,7 +174,8 @@ source_paths = ["scripts/ci/", "conftest.py"]
 # Tested end to end by tests/ci/test_stage_f.py (which also drives stage_c.py) outside mutmut.
 do_not_mutate = ["scripts/ci/check_coverage.py", "scripts/ci/mutate_m2.py", "scripts/ci/mutate_m7_sql.py", "scripts/ci/stage_c.py",
   "scripts/ci/stage_f.py"]
-also_copy = ["schemas/", "policies/", "docs/", "tests/", ".github/"]
+# tools/gxg-policy/tests/diff/: policy fixtures of the gate_diff.widening_at test.
+also_copy = ["schemas/", "policies/", "docs/", "tests/", ".github/", "tools/gxg-policy/tests/diff/"]
 # test_grants_widening_job.py runs the M2 job script in temp repos (subprocesses, like the e2e tests):
 # in neither milestone's mutmut test selection.
 pytest_add_cli_args = ["-m", "not e2e", "-p", "no:cacheprovider", "--ignore=tests/ci/test_grants_widening_job.py",

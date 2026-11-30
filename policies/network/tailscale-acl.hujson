@@ -8,6 +8,7 @@
 		"tag:approval-ui":    ["autogroup:admin"], // Approval Web UI
 		"tag:approval-admin": ["autogroup:admin"], // Approval `admin` (kill switch, passkey invites)
 		"tag:agent":          ["autogroup:admin"], // agents calling the MCP gateway
+		"tag:mastra":         ["autogroup:admin"], // Signals (gxg_agents_v2 on Railway): the Hub MCP and Hermes on the owner's devices
 	},
 
 	// The owner fills in real logins when applying the policy. Placeholders only; nothing real is kept in Git:
@@ -27,12 +28,17 @@
 		{"action": "accept", "src": ["group:approvers", "group:operators"], "dst": ["tag:approval-ui:443"]},
 		// Approval admin.
 		{"action": "accept", "src": ["group:operators"], "dst": ["tag:approval-admin:443"]},
+		// Signals (owner decision 2026-11-29): the MCP gateway; its Hermes ports on the owner's devices are in the live file only
+		{"action": "accept", "src": ["tag:mastra"], "dst": ["tag:gateway:443"]},
 	],
 
 	// No `funnel` attribute anywhere: Funnel is off on every node (SEC-27). No exit node, no subnet router, no autogroup:internet.
 	"nodeAttrs": [],
 
 	"tests": [
+		{"src": "tag:mastra", "accept": ["tag:gateway:443"]},
+		{"src": "tag:mastra", "deny": ["tag:gateway:8443", "tag:approval-ui:443", "tag:approval-admin:443"]},
+		{"src": "tag:gateway", "deny": ["tag:mastra:443"]},
 		// --- allowed
 		{"src": "tag:agent",        "accept": ["tag:gateway:443"]},
 		{"src": "group:operators",  "accept": ["tag:gateway:443", "tag:gateway:8443", "tag:approval-ui:443", "tag:approval-admin:443"]},

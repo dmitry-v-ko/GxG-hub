@@ -53,7 +53,7 @@ APIFY_SIX = {  # the tools Apify serves without a token (docs.apify.com/platform
 def test_the_allowed_tools_are_the_pilot_tools_kb_reads_and_apify_discovery() -> None:
     job = load_job()
     assert job.ALLOWED == {  # type: ignore[attr-defined]
-        "telegram.messages.search", "telegram.thread.read", "telegram.message.propose",
+        "telegram.messages.search", "telegram.thread.read", "telegram.participants.collect", "telegram.message.propose",
         "effects.status", "effects.cancel",
         "kb.documents.search", "kb.documents.get", "kb.context.get",
         *APIFY_SIX,
@@ -77,7 +77,8 @@ def test_pdp_rules_allow_exactly_the_allowed_tools_of_the_pilot_agent() -> None:
     actions = {a.removeprefix("tools.invoke.") for a in next(r for r in rules if r["id"] == "t-pilot.pilot")["actions"]}
     assert {"kb-t-pilot-kb-documents-search", "kb-t-pilot-kb-documents-get", "kb-t-pilot-kb-context-get"} <= actions
     assert {f"apify-t-pilot-{t}" for t in APIFY_SIX} <= actions
-    assert len(actions) == 5 + 3 + 6
+    assert "telegram-t-pilot-telegram-participants-collect" in actions
+    assert len(actions) == 6 + 3 + 6
 
 
 def test_sql_splitter_keeps_dollar_bodies_quotes_and_comments_whole() -> None:
@@ -94,3 +95,23 @@ GRANT EXECUTE ON FUNCTION f() TO a"""
     parts = module.statements(text)
     assert [p.split()[0] for p in parts] == ["CREATE", "CREATE", "CREATE", "COMMENT", "GRANT"]
     assert "END; $$ LANGUAGE" in parts[1] and "'a;b'" in parts[2] and "it''s; fine" in parts[3]
+
+
+def test_the_signals_agent_gets_only_its_two_tools_and_its_own_servers(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GXG_AGENT", "signals")
+    job = load_job()
+    assert job.ALLOWED == {"telegram.chats.list", "telegram.participants.collect"}  # type: ignore[attr-defined]
+    assert job.SUFFIX == "-signals" and job.EMAIL == "signals@t-pilot.agents.gxg.example.com"  # type: ignore[attr-defined]
+    rules = json.loads((JOB.parent / "contextforge/unified_pdp.rules.json").read_text("utf-8"))
+    signals = next(r for r in rules if r["id"] == "t-pilot.signals")
+    assert signals["conditions"] == {"subject.email": job.EMAIL}  # type: ignore[attr-defined]
+    assert {a.removeprefix("tools.invoke.telegram-t-pilot-") for a in signals["actions"]} == {
+        "telegram-chats-list",
+        "telegram-participants-collect",
+    }
+
+
+def test_an_unknown_agent_name_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GXG_AGENT", "signal")  # a typo must not get the pilot's tool set
+    with pytest.raises(SystemExit, match="unknown agent"):
+        load_job()

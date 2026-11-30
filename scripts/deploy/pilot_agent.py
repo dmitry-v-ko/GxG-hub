@@ -30,6 +30,8 @@ sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]
 from scripts.deploy import railway_deploy as rd
 
 VAULT = "pilot-agent"
+AGENT = os.environ.get("GXG_AGENT", "pilot")  # agent:t-pilot:<AGENT>; its token and ids are <AGENT>_AGENT_* in VAULT
+PREFIX = AGENT.upper()
 APPROVAL = "deploy/railway/approval.Dockerfile"
 UI = "deploy/railway/ui.Dockerfile"
 # Runs in the ui image: the saved scope of the pilot (chat refs in the order the operator chose them) with the titles.
@@ -171,7 +173,7 @@ class Jobs:
         lines = self.run(
             "pilot-agent-setup",
             {
-                "GXG_JOB": "setup", "GXG_JOB_SEAL_PUBKEY": pem.decode(),
+                "GXG_JOB": "setup", "GXG_JOB_SEAL_PUBKEY": pem.decode(), "GXG_AGENT": AGENT,
                 "GXG_SKIP_GATEWAYS": os.environ.get("GXG_SKIP_GATEWAYS", ""),
                 "PLATFORM_ADMIN_EMAIL": "${{contextforge.PLATFORM_ADMIN_EMAIL}}",
                 "PLATFORM_ADMIN_PASSWORD": "${{contextforge.PLATFORM_ADMIN_PASSWORD}}",
@@ -185,8 +187,8 @@ class Jobs:
                 self.out.say("  " + re.sub(r"\s+", " ", line)[:300])
             raise rd.DeployError("the setup job did not finish: no ids or token in its log")
         token = unseal(sealed, private)
-        self.set_var(VAULT, "PILOT_AGENT_TOKEN", token, secret=True)
-        self.set_var(VAULT, "PILOT_AGENT_IDS", json.dumps(ids), secret=False)
+        self.set_var(VAULT, f"{PREFIX}_AGENT_TOKEN", token, secret=True)
+        self.set_var(VAULT, f"{PREFIX}_AGENT_IDS", json.dumps(ids), secret=False)
         for tool in sorted(ids["tools"], key=lambda t: t["name"]):
             self.out.say(f"tool {tool['name']} (original {tool['original']})")
         self.out.say(f"team {ids['team']}, gateways {ids['gateways']}, servers {ids['servers']}")
@@ -222,12 +224,14 @@ class Jobs:
 
     def ac03(self) -> int:
         """AC-M13-03: revoke the agent's tokens and measure how long the old token still works; run `setup` afterwards."""
-        ids = json.loads(self.variables(VAULT)["PILOT_AGENT_IDS"])
+        if AGENT != "pilot":  # AC-M13-03 revokes the pilot's tokens; it is not a per-agent action
+            raise rd.DeployError("ac03 runs for the pilot agent only")
+        ids = json.loads(self.variables(VAULT)[f"{PREFIX}_AGENT_IDS"])
         lines = self.run(
             "pilot-agent-ac03",
             {
                 "GXG_JOB": "ac03", "GXG_PROBE_SERVER": ids["servers"]["vs-telegram-t-pilot"],
-                "PILOT_AGENT_TOKEN": f"${{{{{VAULT}.PILOT_AGENT_TOKEN}}}}",
+                "PILOT_AGENT_TOKEN": f"${{{{{VAULT}.{PREFIX}_AGENT_TOKEN}}}}",
                 "PLATFORM_ADMIN_EMAIL": "${{contextforge.PLATFORM_ADMIN_EMAIL}}",
                 "PLATFORM_ADMIN_PASSWORD": "${{contextforge.PLATFORM_ADMIN_PASSWORD}}",
             },
@@ -272,6 +276,7 @@ class Jobs:
             "pilot-agent-revoke",
             {
                 "GXG_JOB": "revoke",
+                "GXG_AGENT": AGENT,
                 "PLATFORM_ADMIN_EMAIL": "${{contextforge.PLATFORM_ADMIN_EMAIL}}",
                 "PLATFORM_ADMIN_PASSWORD": "${{contextforge.PLATFORM_ADMIN_PASSWORD}}",
             },
@@ -285,7 +290,7 @@ class Jobs:
 
     def probe(self, only: str = "", args: str = "", call: tuple[str, str] | None = None) -> int:
         have = self.variables(VAULT)
-        ids = json.loads(have["PILOT_AGENT_IDS"])
+        ids = json.loads(have[f"{PREFIX}_AGENT_IDS"])
         for gateway, server in sorted(ids["servers"].items()):
             if only and only not in gateway:
                 continue
@@ -294,7 +299,7 @@ class Jobs:
                 {
                     "GXG_JOB": "probe", "GXG_PROBE_SERVER": server, "GXG_PROBE_ARGS": args,
                     "GXG_CALL_TOOL": call[0] if call else "", "GXG_CALL_ARGS": call[1] if call else "",
-                    "PILOT_AGENT_TOKEN": f"${{{{{VAULT}.PILOT_AGENT_TOKEN}}}}",
+                    "PILOT_AGENT_TOKEN": f"${{{{{VAULT}.{PREFIX}_AGENT_TOKEN}}}}",
                 },
             )  # fmt: skip
             self.out.say(f"== {gateway}")

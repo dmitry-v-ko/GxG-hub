@@ -13,7 +13,7 @@
 | **A. Спеки и схемы** | Согласованные спеки, JSON Schema, smoke-тесты в CI | Schema smoke | Нет |
 | **B. Read-only PoC** | ContextForge (pinned digest, PostgreSQL) с двумя tenant'ами и двумя агентами в каждом; reference FastMCP-коннектор; KB через ContextForge после gap-аудита | SC-01…10, MC-01…04 | Только синтетические |
 | **C. Effect sandbox** | Approval Service + Executor + Web UI + notify-бот; `gxg-connector-kit`; тестовый `demo.message.propose` на fake provider | EX-01…24, MC-05 | Синтетические |
-| **D. Реальные чтения и Signals** | Telegram read-only (разрешённые чаты); Signals собирает через Hub и вызывает `propose` на fake provider | SI-01, SI-02 и повтор B на реальных коннекторах | Реальные, в пределах выданных прав |
+| **D. Реальные чтения и Signals** | Telegram read-only (разрешённые чаты), затем расширения `ext.*` только `read` ([MCC-11](mcp-connector-contract-v1.md#расширения)); Signals собирает через Hub (в том числе участников чатов с карточкой, M11.4/M12.1) и вызывает `propose` на fake provider | SI-01, SI-02, MC-06…MC-13 и повтор B на реальных коннекторах | Реальные, в пределах выданных прав |
 | **E. Первый реальный эффект** | `telegram.message.propose` включён для одного tenant'а и узкого allowlist'а чатов, только с решением человека | OPS-01, OPS-02, повтор EX на реальном коннекторе | Реальные |
 | **F. Production-кандидат** | Мониторинг, backup/restore, incident response, ротация секретов, политика хранения аудита, процедура изменений; клиенты-tenant'ы | OPS-03…05, полный прогон | Реальные |
 
@@ -40,6 +40,11 @@
 - [ ] Аудит связывает вызов с principal, tenant, tool и результатом без содержимого сообщений.
 - [ ] После рестарта политики и connections восстанавливаются.
 - [ ] Существующие KB, Signals и Voice работают без изменений.
+
+## Позже, не сейчас
+
+- Общий `hub.search_tools` и code mode (исполнитель скриптов — отдельный клиент Hub, [ADR-0007](../adr/0007-layer-boundaries-and-script-executor.md)): возвращаемся, когда у одного агента становится ~30–50 tools. До порога хватает ядра и расширений на уровне коннектора.
+- Эффекты через расширения: не раньше этапа E, отдельными `propose`-tools; `ext.call` остаётся только `read`.
 
 ## GO / NO-GO
 
@@ -69,6 +74,22 @@
 | 4. `unified_pdp` deny by default на всех путях | Встроенный `unified_pdp` (движок `native`, `default_decision: deny`). Вызов без правила allow → `PDP_DENY` на `/rpc`, virtual server, алиасе и SSE (`/sse`, `/servers/{id}/sse`; там отказ приходит пустым `result: {}` без причины, вызов до коннектора не доходит). Глобальный `/mcp` отказывает team-scoped токену всегда. Правило запрета `*execute*` бьёт ошибочный allow | `test_sc01_hidden_tool_and_default_deny_on_every_path` |
 
 Запасной вариант ADR-0002 (ToolHive) не нужен. Известные ограничения v1.1.1, не влияющие на GO: ContextForge сам проверяет аргументы по `inputSchema` и отвечает `-32603` вместо `invalid_input`. Отзыв токена агента действует через `AUTH_CACHE_REVOCATION_TTL` (≥ 5 с). Вопросы владельцу — [reports/M5-ESCALATION.md](../../reports/M5-ESCALATION.md). Для production версия одобряется отдельно (SEC-22): нужны secret store для ключа адаптера, общий store `jti`, правила `unified_pdp` из реестра платформы.
+
+### Решение: GO на первого внешнего клиента (2026-11-26, M14, AC-M14-07)
+
+**GO владельца на первого внешнего клиента** на пилотной установке Railway `gxg-hub-pilot` (main a29edf1). Основание — [reports/M14-GO-NO-GO.md](../../reports/M14-GO-NO-GO.md):
+
+- M13 закрыт: 3 сообщения ↔ 3 intents ↔ 3 исполнения, расхождений и повторов 0, `outcome_unknown` нет; сверено 25.11 и повторно 26.11.
+- Бэкап approval-db включён (ежедневно, AES-256-GCM, удаление старше 35 дней, `check` после каждого запуска) и восстановлен в отдельную базу с совпадением строк и контрольных сумм id (AC-M14-01, 02; `reports/M14-backup-live.md` в `claude/m13-deploy`).
+- Учение kill switch проведено владельцем из браузера: блокировка за 5:07 при норме 5:00, принято владельцем как passed (AC-M14-05; `reports/drills/2026-11-26-drill-effects-block.md`).
+- OPS-06 принят по тестам ACL Tailscale и живой проверке ACL (AC-M14-08, 10).
+- Окно свежего входа для снятия kill switch — 15 минут (AS-24, решение владельца 2026-11-26).
+
+Условия (не блокируют, доводятся после GO):
+- mutmut approval и approval/ui с SQL-мутантами — дойти до зелёного (прогон с продолжением, `MUTMUT_RESUME`).
+- CI GitHub не запускает jobs (раннеры падают за 3 с без логов): гейты прогоняются локально, CI — починить.
+- Ключ шифрования бэкапа лежит на том же сервисе, что копии; копий вне Railway нет — компромисс пилота, принят владельцем.
+- OPS-02 (аудит отзыва токена агента) ведёт ContextForge, не Hub; сам отзыв проверен (401 сразу).
 
 ## Порядок миграции сервисов
 

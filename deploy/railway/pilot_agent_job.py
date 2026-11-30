@@ -49,9 +49,10 @@ GATEWAYS = {  # name -> upstream MCP url (Streamable HTTP)
     f"apify-{TENANT}": os.environ.get("GXG_APIFY_MCP", "https://mcp.apify.com?tools=" + ",".join(APIFY_TOOLS)),
 }
 SKIP = {g for g in os.environ.get("GXG_SKIP_GATEWAYS", "").split(",") if g}  # not deployed yet (e.g. kb-t-pilot)
-ALLOWED = {  # the tools the pilot agent may see and call (originalName); everything else stays unlisted and denied
+PILOT_ALLOWED = {  # the tools the pilot agent may see and call (originalName); everything else stays unlisted and denied
     "telegram.messages.search",
     "telegram.thread.read",
+    "telegram.participants.collect",  # M11.4 live check: authors/reactors/commenters of large chats (collect grant)
     "telegram.message.propose",
     "effects.status",
     "effects.cancel",
@@ -60,6 +61,13 @@ ALLOWED = {  # the tools the pilot agent may see and call (originalName); everyt
     "kb.context.get",
     *APIFY_TOOLS,
 }
+AGENT_ALLOWED = {  # other agents of the tenant: their own tool sets (owner decision 2026-11-29: Signals agent)
+    "signals": {"telegram.chats.list", "telegram.participants.collect"},
+}
+if AGENT != "pilot" and AGENT not in AGENT_ALLOWED:  # fail closed: a typo must not get the pilot's tool set
+    raise SystemExit(f"unknown agent {AGENT!r}: add its tool set to AGENT_ALLOWED")
+ALLOWED = AGENT_ALLOWED.get(AGENT, PILOT_ALLOWED)
+SUFFIX = "" if AGENT == "pilot" else f"-{AGENT}"  # each agent its own virtual servers; the pilot keeps its names
 
 
 def items(resp, key):
@@ -169,6 +177,8 @@ def setup():
                 "/v1/gateways",
                 {"name": name, "url": url, "transport": "STREAMABLEHTTP", "teamId": team["id"], "visibility": "team"},
             )
+    for name in [n for n in GATEWAYS if n not in SKIP]:  # re-discover: a gateway keeps the tools it was registered with
+        api("POST", f"/v1/gateways/{gateways[name]['id']}/tools/refresh")
     tools = items(api("GET", "/v1/tools?include_inactive=true&limit=0"), "tools")
     ids = {name: g["id"] for name, g in gateways.items()}
     listed = [
@@ -180,12 +190,15 @@ def setup():
     out_servers = {}
     for gw_name, gw_id in ids.items():
         own = [t["id"] for t in listed if t["gateway"] == gw_id and t["original"] in ALLOWED]
-        name = f"vs-{gw_name}"
+        name = f"vs-{gw_name}{SUFFIX}"
+        if not own and name not in servers:  # an agent gets no empty server for a gateway it has no tool on
+            continue
         srv = servers.get(name) or api(
             "POST",
             "/v1/servers",
             {"server": {"name": name, "associated_tools": own}, "team_id": team["id"], "visibility": "team"},
         )
+        api("PUT", f"/v1/servers/{srv['id']}", {"associated_tools": own})  # an existing server follows ALLOWED too
         out_servers[name] = srv["id"]
     for t in tools:  # EFF-02: execute is never registered
         if "execute" in str(t.get("originalName")) and t.get("gatewayId") in ids.values():
