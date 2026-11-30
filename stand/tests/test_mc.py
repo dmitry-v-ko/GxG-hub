@@ -252,6 +252,8 @@ def test_mc04_revoked_agent_token_stops_working_on_every_path(stand: Stand) -> N
             break
         time.sleep(1)
     assert statuses == [401, 401], statuses
+    # The worker that answered may not be the only one: every worker's cached context expires within the TTL (5 s).
+    time.sleep(max(0.0, revoked + 5 + 1 - time.monotonic()))
     for _ in range(10):  # every worker now refuses it
         assert [stand.rpc(p, "tools/call", {"name": tool, "arguments": {}}, token=token)[0] for p in paths] == [401] * 2
     assert ok(stand.call(ALPHA_READER, tool))  # the agent's other token is untouched
