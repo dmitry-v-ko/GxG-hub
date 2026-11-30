@@ -105,9 +105,11 @@ def test_the_signals_agent_gets_only_its_two_tools_and_its_own_servers(monkeypat
     rules = json.loads((JOB.parent / "contextforge/unified_pdp.rules.json").read_text("utf-8"))
     signals = next(r for r in rules if r["id"] == "t-pilot.signals")
     assert signals["conditions"] == {"subject.email": job.EMAIL}  # type: ignore[attr-defined]
-    assert {a.removeprefix("tools.invoke.telegram-t-pilot-") for a in signals["actions"]} == {
-        "telegram-chats-list",
-        "telegram-participants-collect",
+    assert set(signals["actions"]) == {
+        "tools.invoke.telegram-t-pilot-telegram-chats-list",
+        "tools.invoke.telegram-t-pilot-telegram-participants-collect",
+        "tools.invoke.telegram.chats.list",
+        "tools.invoke.telegram.participants.collect",
     }
 
 

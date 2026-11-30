@@ -59,7 +59,9 @@
     },
     "actions": [
       "tools.invoke.telegram-t-pilot-telegram-chats-list",
-      "tools.invoke.telegram-t-pilot-telegram-participants-collect"
+      "tools.invoke.telegram-t-pilot-telegram-participants-collect",
+      "tools.invoke.telegram.chats.list",
+      "tools.invoke.telegram.participants.collect"
     ],
     "resource_types": [
       "tool"
@@ -67,6 +69,6 @@
     "resource_ids": [
       "*"
     ],
-    "reason": "Signals agent (owner decision 2026-11-29): list its granted chats and collect their participants; nothing else"
+    "reason": "Signals agent (owner decision 2026-11-29): list its granted chats and collect their participants; nothing else; the gateway-prefixed and the original tool names (Signals calls tools/call by originalName on its virtual server)"
   }
 ]
