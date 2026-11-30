@@ -80,8 +80,9 @@ if tdsn:
                     f"recon tg chat={ref} message_id={m[0]} sent_at={m[1].isoformat()} text_len={m[2]} edited={m[3]} {mark}",
                     flush=True,
                 )
-            n = c.execute(
+            row = c.execute(
                 "SELECT count(*) FROM telegram_archive.messages m JOIN telegram_archive.chats ch USING (connection_id, peer_id) WHERE ch.chat_ref=%s AND m.message_id = ANY(%s)",
                 (ref, ids),
-            ).fetchone()[0]
+            ).fetchone()
+            n = row[0] if row else 0
             print(f"recon tg chat={ref} archived messages with a pilot op id: {n} of {len(ids)}", flush=True)
