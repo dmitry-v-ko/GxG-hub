@@ -95,3 +95,23 @@ GRANT EXECUTE ON FUNCTION f() TO a"""
     parts = module.statements(text)
     assert [p.split()[0] for p in parts] == ["CREATE", "CREATE", "CREATE", "COMMENT", "GRANT"]
     assert "END; $$ LANGUAGE" in parts[1] and "'a;b'" in parts[2] and "it''s; fine" in parts[3]
+
+
+def test_the_signals_agent_gets_only_its_two_tools_and_its_own_servers(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GXG_AGENT", "signals")
+    job = load_job()
+    assert job.ALLOWED == {"telegram.chats.list", "telegram.participants.collect"}  # type: ignore[attr-defined]
+    assert job.SUFFIX == "-signals" and job.EMAIL == "signals@t-pilot.agents.gxg.example.com"  # type: ignore[attr-defined]
+    rules = json.loads((JOB.parent / "contextforge/unified_pdp.rules.json").read_text("utf-8"))
+    signals = next(r for r in rules if r["id"] == "t-pilot.signals")
+    assert signals["conditions"] == {"subject.email": job.EMAIL}  # type: ignore[attr-defined]
+    assert {a.removeprefix("tools.invoke.telegram-t-pilot-") for a in signals["actions"]} == {
+        "telegram-chats-list",
+        "telegram-participants-collect",
+    }
+
+
+def test_an_unknown_agent_name_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GXG_AGENT", "signal")  # a typo must not get the pilot's tool set
+    with pytest.raises(SystemExit, match="unknown agent"):
+        load_job()
