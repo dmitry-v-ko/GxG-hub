@@ -50,6 +50,16 @@ services:
       GXG_BUNDLE_SIGNING_KEY: {gen: ed25519_seed, as28: bundle_signing}
     config: {GXG_BUNDLE_PUBLIC_KEY: "ed25519_pub:GXG_BUNDLE_SIGNING_KEY"}
 
+  # The key that opens the approval-db backups (OPS-03, docs/runbooks/approval-backup.md). A vault like bundle-signer: no
+  # source, never deployed. approval-backup encrypts to the public half. GXG_BACKUP_LEGACY_KEY: the symmetric key of the
+  # GXGBK1 backups made before 2026-11-30, moved here from approval-backup; shortcut: remove after 2027-01-04 (35 days).
+  backup-vault:
+    kind: vault
+    secrets:
+      GXG_BACKUP_KEY: {gen: x25519_seed, as28: backup_key}
+      GXG_BACKUP_LEGACY_KEY: {gen: owner, as28: backup_key}
+    config: {GXG_BACKUP_PUBLIC_KEY: "x25519_pub:GXG_BACKUP_KEY"}
+
   # The pilot agent's ContextForge API token (SEC-02) and the ids of its team, gateways and virtual servers. A vault like
   # bundle-signer: no source, never deployed. Written by scripts/deploy/pilot_agent.py (the token arrives sealed from a job
   # inside Railway and is never printed). `owner` here only means: the script does not generate it.
@@ -160,9 +170,8 @@ services:
   # Daily encrypted backup of the approval-db (M14, OPS-03, RET-04; docs/runbooks/approval-backup.md; owner decision 2026-11-26):
   # pg_dump -Fc | AES-256-GCM into the Volume of this service, copies older than 35 days are deleted, then `check`
   # (AC-M14-02) fails the run on anything older. Its own read-only role gxg_backup (pg_read_all_data, owns nothing, no
-  # write; AS-27/28): not the migration owner. PILOT TRADE-OFF (runbook, open item): GXG_BACKUP_KEY lives on the same
-  # service as the backups, so one compromised service holds both; the key is generated in Railway and never printed, the
-  # owner gets no copy outside Railway.
+  # write; AS-27/28): not the migration owner. It holds only the X25519 PUBLIC key: the private key that opens the backups
+  # stays in the vault backup-vault, so a compromised backup service cannot read its own backups.
   approval-backup:
     kind: cron
     schedule: "17 3 * * *"  # daily 03:17 UTC
@@ -177,9 +186,9 @@ services:
       PGDATABASE: gxg_approval
       PGSSLMODE: prefer  # the private network; postgres-ssl serves TLS with its own certificate
       HOME: /tmp  # libpq looks for ~/.postgresql (client certificate); the service user has no home
+      GXG_BACKUP_PUBLIC_KEY: ${{backup-vault.GXG_BACKUP_PUBLIC_KEY}}
     secrets:
       PGPASSWORD: {gen: "role_password:gxg_backup", as28: db_password}
-      GXG_BACKUP_KEY: {gen: "random:32", as28: backup_key}  # 32 bytes, base64url
   mcp:
     kind: app
     source: {dockerfile: deploy/railway/approval.Dockerfile}

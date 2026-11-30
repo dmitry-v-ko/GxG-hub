@@ -15,12 +15,14 @@ from typing import Any
 
 import psycopg
 import pytest
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from psycopg_pool import ConnectionPool
 from test_executor import Stack, stack  # noqa: F401  (`stack`: the fixture of test_executor)
 
 from scripts.ops import approval_backup as ab
 
-KEY = bytes(range(32))
+KEY = bytes(range(32))  # the X25519 private key, kept apart from the backups
+PUB = X25519PrivateKey.from_private_bytes(KEY).public_key().public_bytes_raw()  # what the backup side holds
 ADMIN = "test"  # superuser of the test server (conftest)
 
 
@@ -88,7 +90,7 @@ def test_restore_keeps_intent_states_and_the_executor_calls_the_provider_no_seco
     monkeypatch.setenv("PGDATABASE", pg.dbname)
     key = base64.urlsafe_b64encode(KEY).decode()
     monkeypatch.setenv("GXG_BACKUP_KEY", key)
-    dump = ab.backup(tmp_path, KEY, datetime.now(UTC))
+    dump = ab.backup(tmp_path, PUB, datetime.now(UTC))
     assert b"PGDMP" not in dump.read_bytes()  # encrypted: not even the archive header shows
 
     summary = ab.restore(dump, clean_stand.dbname, KEY, 30)
@@ -121,6 +123,6 @@ def test_restore_refuses_a_database_that_is_not_clean(pg: Any, monkeypatch: pyte
     monkeypatch.setenv("PGHOST", pg.socket)
     monkeypatch.setenv("PGUSER", ADMIN)
     monkeypatch.setenv("PGDATABASE", pg.dbname)
-    dump = ab.backup(tmp_path, KEY, datetime.now(UTC))
+    dump = ab.backup(tmp_path, PUB, datetime.now(UTC))
     with pytest.raises(ab.BackupError, match="not empty"):
         ab.restore(dump, pg.dbname, KEY, 30)

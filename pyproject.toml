@@ -144,7 +144,7 @@ no_implicit_optional = true
 strict_equality = true
 # scripts/ci is imported as `scripts.ci.*` (tests, mutmut), not as top-level modules.
 explicit_package_bases = true
-mypy_path = ["packages/gxg-connector-kit/src", "packages/gxg-connector-kit/tests", "approval/src", "approval/ui/src", "approval/notifier/src", "tools/gxg-policy/src", "connectors/demo/src", "connectors/telegram/src", "connectors/telegram/archive", ".", "scripts/ops", "tests/contract", "approval/tests_db"]
+mypy_path = ["packages/gxg-connector-kit/src", "packages/gxg-connector-kit/tests", "approval/src", "approval/ui/src", "approval/notifier/src", "tools/gxg-policy/src", "connectors/demo/src", "connectors/telegram/src", "connectors/telegram/archive", ".", "tests/contract", "approval/tests_db"]
 
 [[tool.mypy.overrides]]
 # authlib ships no type information (types-Authlib is a separate, lagging stub package)

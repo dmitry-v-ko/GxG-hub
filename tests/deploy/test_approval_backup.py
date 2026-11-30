@@ -4,20 +4,24 @@ from __future__ import annotations
 
 import base64
 import io
+import struct
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from scripts.ops import approval_backup as ab
 
-KEY = bytes(range(32))
+KEY = bytes(range(32))  # X25519 private key
+PUB = X25519PrivateKey.from_private_bytes(KEY).public_key().public_bytes_raw()
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
 
 
 def seal(data: bytes) -> bytes:
     out = io.BytesIO()
-    ab.encrypt(io.BytesIO(data), out, KEY)
+    ab.encrypt(io.BytesIO(data), out, PUB)
     return out.getvalue()
 
 
@@ -38,18 +42,45 @@ def test_damage_truncation_reordering_and_a_wrong_key_are_refused(monkeypatch: p
     monkeypatch.setattr(ab, "CHUNK", 64)
     blob = seal(bytes(300))
     size = 4 + 12 + 64 + 16  # length, nonce, a full chunk, tag
-    head = len(ab.MAGIC)
+    head = len(ab.MAGIC) + 32  # magic and the ephemeral public key
     chunks = [blob[head + i * size : head + (i + 1) * size] for i in range(5)]
     for bad in (
         blob[:-size],  # the last chunks cut off
         blob[:head] + b"".join([chunks[1], chunks[0], *chunks[2:]]),  # reordered
         blob[:-1] + bytes([blob[-1] ^ 1]),  # flipped bit
         b"nope" + blob,
+        blob[: len(ab.MAGIC) + 5],  # cut inside the ephemeral key
     ):
         with pytest.raises(ab.BackupError):
             open_(bad)
     with pytest.raises(ab.BackupError):
         open_(blob, bytes(32))
+
+
+def test_the_public_key_alone_cannot_open_a_backup_and_each_file_has_its_own_key() -> None:
+    a, b = seal(b"same"), seal(b"same")
+    assert a != b and open_(a) == open_(b) == b"same"
+    with pytest.raises(ab.BackupError):
+        open_(a, PUB)  # what a compromised backup host holds
+    other = X25519PrivateKey.generate().private_bytes_raw()
+    with pytest.raises(ab.BackupError):
+        open_(a, other)
+
+
+def test_a_legacy_symmetric_backup_still_opens_with_the_legacy_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    legacy = bytes(range(32, 64))
+    nonce = bytes(12)
+    blob = (
+        ab.LEGACY_MAGIC + struct.pack(">I", 4 + 16) + nonce + AESGCM(legacy).encrypt(nonce, b"old!", ab._aad(0, True))
+    )
+    assert open_(blob, legacy) == b"old!"
+    (old := tmp_path / "old.enc").write_bytes(blob)
+    (new := tmp_path / "new.enc").write_bytes(seal(b"new"))
+    monkeypatch.setenv("GXG_BACKUP_LEGACY_KEY", base64.urlsafe_b64encode(legacy).decode())
+    monkeypatch.setenv("GXG_BACKUP_KEY", base64.urlsafe_b64encode(KEY).decode())
+    assert ab.restore_key(old) == legacy and ab.restore_key(new) == KEY
 
 
 def test_key_must_be_32_bytes(monkeypatch: pytest.MonkeyPatch) -> None:

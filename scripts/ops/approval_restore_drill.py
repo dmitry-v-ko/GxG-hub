@@ -3,7 +3,8 @@
 database of a THROWAWAY PostgreSQL (never the production approval-db), then a comparison with production.
 
 Environment: the production connection as for backup (PGHOST, PGUSER=gxg_backup, PGDATABASE, PGPASSWORD) and
-GXG_BACKUP_KEY; the throwaway server as DRILL_PGHOST, DRILL_PGUSER, DRILL_PGPASSWORD (a superuser of that server).
+GXG_BACKUP_KEY (and GXG_BACKUP_LEGACY_KEY for a GXGBK1 file), copied for the drill from the vault backup-vault and
+removed after it; the throwaway server as DRILL_PGHOST, DRILL_PGUSER, DRILL_PGPASSWORD (a superuser of that server).
 Nothing secret is printed.
 
 Steps: roles.sql on the throwaway server, `CREATE DATABASE approval_restored OWNER gxg_owner`, approval_backup.restore
@@ -17,11 +18,15 @@ import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import psycopg
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import approval_backup as ab
+if TYPE_CHECKING:  # one module name for mypy; at run time the image has both files flat in /opt/gxg
+    from scripts.ops import approval_backup as ab
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import approval_backup as ab
 
 DB = "approval_restored"
 TABLES = (  # table, id column, time column of the row
@@ -63,7 +68,7 @@ def main() -> int:
         return 1
     stamp, newest = max(files)
     print(f"drill: backup {newest.name}, backup time {stamp.isoformat()}", flush=True)
-    key = ab.key_from_env()
+    key = ab.restore_key(newest)
 
     os.environ.update(drill)
     os.environ.pop("PGDATABASE", None)

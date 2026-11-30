@@ -38,6 +38,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives import serialization as ser
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.x509.oid import NameOID
 
 from gxg_approval.crypto import generate as x25519_pair
@@ -68,7 +69,7 @@ AS28: dict[str, frozenset[str]] = {
         {"admin"}
     ),  # the operator's browser sign-in of the invite page: client secret (a reference), session key
     "agent_token": frozenset({"pilot-agent"}),  # vault: the pilot agent's ContextForge API token (SEC-02)
-    "backup_key": frozenset({"approval-backup"}),  # M14: AES-256-GCM key of the encrypted dumps (OPS-03), nowhere else
+    "backup_key": frozenset({"backup-vault"}),  # vault, never deployed: the X25519 key opening the backups (OPS-03)
     "db_password": frozenset({"approval-backup"}),  # libpq PGPASSWORD of the read-only role gxg_backup
     "railway_token": frozenset({"bundle-reissue"}),  # planned cron job (services.yaml `planned`), not deployed yet
     "bundle_signing": frozenset({"bundle-signer"}),  # vault service, never deployed: signs the grants bundle (GR-11)
@@ -423,7 +424,13 @@ class Values:
             key = Ed25519PrivateKey.from_private_bytes(_jwt.b64url_decode(value))
         return key.public_key().public_bytes_raw()
 
-    def generate(self, service: str, name: str, gen: str, *, secret: bool) -> None:  # noqa: PLR0912
+    def _x25519_public(self, service: str, secret_name: str) -> bytes:
+        seed = self.get(service, secret_name)
+        if not seed:
+            raise DeployError(f"{service}: {secret_name} is needed to derive a public key but is not set")
+        return X25519PrivateKey.from_private_bytes(_jwt.b64url_decode(seed)).public_key().public_bytes_raw()
+
+    def generate(self, service: str, name: str, gen: str, *, secret: bool) -> None:  # noqa: PLR0912, PLR0915
         kind, _, arg = gen.partition(":")
         if kind == "random":
             value = b64url(rnd.token_bytes(int(arg)))
@@ -433,6 +440,10 @@ class Values:
             value = arg
         elif kind == "ed25519_seed":
             value = b64url(Ed25519PrivateKey.generate().private_bytes_raw())
+        elif kind == "x25519_seed":
+            value = b64url(X25519PrivateKey.generate().private_bytes_raw())
+        elif kind == "x25519_pub":  # the public half of an X25519 secret of the same service
+            value = b64url(self._x25519_public(service, arg))
         elif kind == "ed25519_pem":
             pem = Ed25519PrivateKey.generate().private_bytes(
                 ser.Encoding.PEM, ser.PrivateFormat.PKCS8, ser.NoEncryption()
