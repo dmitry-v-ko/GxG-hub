@@ -120,7 +120,11 @@ def ok(resp: dict[str, Any]) -> dict[str, Any]:
 class Stand:
     state: dict[str, Any]
     env: dict[str, str]
-    http: httpx.Client = field(default_factory=lambda: httpx.Client(base_url=CF, timeout=60))
+    # No pooled connections: the gateway closes an idle one after a couple of seconds, and a request that lands on it
+    # at that moment fails with "Server disconnected" (test_mc03 after its 2 s wait); a new connection per request.
+    http: httpx.Client = field(
+        default_factory=lambda: httpx.Client(base_url=CF, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
+    )
 
     # ---- ContextForge as an agent
     def token(self, agent: str) -> str:
@@ -225,7 +229,12 @@ class Stand:
             json={"email": self.env["PLATFORM_ADMIN_EMAIL"], "password": self.env["PLATFORM_ADMIN_PASSWORD"]},
         )
         r.raise_for_status()
-        return httpx.Client(base_url=CF, timeout=60, headers={"Authorization": "Bearer " + r.json()["access_token"]})
+        return httpx.Client(
+            base_url=CF,
+            timeout=60,
+            headers={"Authorization": "Bearer " + r.json()["access_token"]},
+            limits=httpx.Limits(max_keepalive_connections=0),
+        )
 
     # ---- demo, from the inside
     def audit(self, service: str = "demo") -> list[dict[str, Any]]:
