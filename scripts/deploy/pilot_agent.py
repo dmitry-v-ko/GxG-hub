@@ -224,6 +224,8 @@ class Jobs:
 
     def ac03(self) -> int:
         """AC-M13-03: revoke the agent's tokens and measure how long the old token still works; run `setup` afterwards."""
+        if AGENT != "pilot":  # AC-M13-03 revokes the pilot's tokens; it is not a per-agent action
+            raise rd.DeployError("ac03 runs for the pilot agent only")
         ids = json.loads(self.variables(VAULT)[f"{PREFIX}_AGENT_IDS"])
         lines = self.run(
             "pilot-agent-ac03",

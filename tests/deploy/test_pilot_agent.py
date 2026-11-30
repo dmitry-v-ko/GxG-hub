@@ -109,3 +109,9 @@ def test_the_signals_agent_gets_only_its_two_tools_and_its_own_servers(monkeypat
         "telegram-chats-list",
         "telegram-participants-collect",
     }
+
+
+def test_an_unknown_agent_name_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GXG_AGENT", "signal")  # a typo must not get the pilot's tool set
+    with pytest.raises(SystemExit, match="unknown agent"):
+        load_job()
