@@ -113,6 +113,18 @@ def test_the_signals_agent_gets_only_its_two_tools_and_its_own_servers(monkeypat
     }
 
 
+def test_the_hermes_agent_gets_only_the_three_read_tools(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GXG_AGENT", "hermes")
+    job = load_job()
+    read = {"telegram.chats.list", "telegram.messages.search", "telegram.thread.read"}
+    assert job.ALLOWED == read and job.SUFFIX == "-hermes"  # type: ignore[attr-defined]
+    rules = json.loads((JOB.parent / "contextforge/unified_pdp.rules.json").read_text("utf-8"))
+    hermes = next(r for r in rules if r["id"] == "t-pilot.hermes")
+    assert hermes["conditions"] == {"subject.email": job.EMAIL}  # type: ignore[attr-defined]
+    prefixed = {"tools.invoke.telegram-t-pilot-" + t.replace(".", "-") for t in read}
+    assert set(hermes["actions"]) == prefixed | {"tools.invoke." + t for t in read}
+
+
 def test_an_unknown_agent_name_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GXG_AGENT", "signal")  # a typo must not get the pilot's tool set
     with pytest.raises(SystemExit, match="unknown agent"):

@@ -70,5 +70,29 @@
       "*"
     ],
     "reason": "Signals agent (owner decision 2026-11-29): list its granted chats and collect their participants; nothing else; the gateway-prefixed and the original tool names (Signals calls tools/call by originalName on its virtual server)"
+  },
+  {
+    "id": "t-pilot.hermes",
+    "roles": [
+      "*"
+    ],
+    "conditions": {
+      "subject.email": "hermes@t-pilot.agents.gxg.example.com"
+    },
+    "actions": [
+      "tools.invoke.telegram-t-pilot-telegram-chats-list",
+      "tools.invoke.telegram-t-pilot-telegram-messages-search",
+      "tools.invoke.telegram-t-pilot-telegram-thread-read",
+      "tools.invoke.telegram.chats.list",
+      "tools.invoke.telegram.messages.search",
+      "tools.invoke.telegram.thread.read"
+    ],
+    "resource_types": [
+      "tool"
+    ],
+    "resource_ids": [
+      "*"
+    ],
+    "reason": "Hermes agent (owner decision 2026-12-01): Telegram read only (list its chats, search, read a thread); the gateway-prefixed and the original tool names"
   }
 ]

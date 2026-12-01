@@ -63,6 +63,7 @@ PILOT_ALLOWED = {  # the tools the pilot agent may see and call (originalName); 
 }
 AGENT_ALLOWED = {  # other agents of the tenant: their own tool sets (owner decision 2026-11-29: Signals agent)
     "signals": {"telegram.chats.list", "telegram.participants.collect"},
+    "hermes": {"telegram.chats.list", "telegram.messages.search", "telegram.thread.read"},  # read only, 2026-12-01
 }
 if AGENT != "pilot" and AGENT not in AGENT_ALLOWED:  # fail closed: a typo must not get the pilot's tool set
     raise SystemExit(f"unknown agent {AGENT!r}: add its tool set to AGENT_ALLOWED")

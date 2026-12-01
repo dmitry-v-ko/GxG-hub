@@ -15,6 +15,7 @@ principals:
   agents:
     - id: agent:t-pilot:pilot
     - id: agent:t-pilot:signals  # Signals (gxg_agents_v2): participants collection, owner decision 2026-11-29
+    - id: agent:t-pilot:hermes  # Hermes on the owner's Mac mini: Telegram read only, owner decision 2026-12-01
 
   humans:
     - id: oidc:https://accounts.google.com:115004991056982692610
@@ -50,6 +51,15 @@ grants:
       - telegram:tg-pilot/chat/tgc1_-xrk033uuz8qNKNE96ys5EKooJvWXVon  # «Serbia IT Jobs [RU/UA/ENG]»
     expires_at: "2026-12-24T00:00:00Z"
     reason: "Signals: participants of the owner's group chats"
+  # Hermes (owner decision 2026-12-01): read only, the group chats of the connection; the private chat is not granted.
+  - id: tg-hermes-read
+    subjects: [agent:t-pilot:hermes]
+    actions: [read]
+    resources:
+      - telegram:tg-pilot/chat/tgc1_fg2agKZmFgzytfmaAUzf3ZbkczoPSmN8  # «GxG Agents»
+      - telegram:tg-pilot/chat/tgc1_-xrk033uuz8qNKNE96ys5EKooJvWXVon  # «Serbia IT Jobs [RU/UA/ENG]»
+    expires_at: "2026-12-24T00:00:00Z"
+    reason: "Hermes: read the owner's group chats"
   # KB (M6): read-only collections of the Supabase KB visible to the role gxg_kb_reader; no write, no propose.
   - id: kb-pilot-read
     subjects: [agent:t-pilot:pilot]
