@@ -2,14 +2,17 @@
 """Backup and restore of the Approval Service database (OPS-03, OPS-04, RET-04).
 Runbook: docs/runbooks/approval-backup.md
 
-    GXG_BACKUP_KEY=... approval_backup.py backup  --dir DIR          # pg_dump -Fc, encrypted, then prune
+    GXG_BACKUP_PUBLIC_KEY=... approval_backup.py backup --dir DIR      # pg_dump -Fc, encrypted, then prune
     GXG_BACKUP_KEY=... approval_backup.py restore --file F --target DB  # into an EMPTY database, then RET-01 purge
     approval_backup.py prune --dir DIR                               # delete backups older than 35 days
     approval_backup.py check --dir DIR                               # exit 1 if one is older than 35 days (AC-M14-02)
 
 The database is reached through the libpq environment (PGHOST, PGUSER, PGDATABASE, PGPASSWORD, ...): nothing secret
-goes into argv. The dump never touches the disk unencrypted (pipe: pg_dump | AES-256-GCM | file). The key is a
-32-byte base64url value in GXG_BACKUP_KEY, kept apart from the backups.
+goes into argv. The dump never touches the disk unencrypted (pipe: pg_dump | AES-256-GCM | file). The backup side
+holds only the X25519 public key (GXG_BACKUP_PUBLIC_KEY): each file gets its own AES key from an ephemeral X25519
+exchange, so a compromised backup host cannot read the backups. The private key (GXG_BACKUP_KEY, 32 bytes base64url)
+is kept apart and needed only to restore. Files of the older format (GXGBK1, one symmetric key) open with
+GXG_BACKUP_LEGACY_KEY.
 Backup age is the UTC time in the file name, not the mtime: a copied or synced file keeps its age.
 """
 
@@ -28,13 +31,17 @@ from typing import IO
 
 import psycopg
 from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from gxg_approval.sweeper import purge_once
 
 KEEP_DAYS = 35  # RET-04
 CHUNK = 16 * 1024 * 1024
-MAGIC = b"GXGBK1\n"
+MAGIC = b"GXGBK2\n"  # + the 32-byte ephemeral X25519 public key
+LEGACY_MAGIC = b"GXGBK1\n"  # symmetric key; shortcut: kept until the last such backup is pruned (2027-01-04), then drop
 NAME = re.compile(r"^gxg-approval-(\d{8}T\d{6}Z)\.dump\.enc$")
 STAMP = "%Y%m%dT%H%M%SZ"
 
@@ -43,24 +50,39 @@ class BackupError(Exception):
     pass
 
 
-def key_from_env() -> bytes:
-    raw = os.environ.get("GXG_BACKUP_KEY", "")
+def key_from_env(name: str = "GXG_BACKUP_KEY") -> bytes:
+    raw = os.environ.get(name, "")
     try:
         key = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))
     except ValueError:
         key = b""
     if len(key) != 32:
-        raise BackupError("GXG_BACKUP_KEY must be 32 bytes, base64url")
+        raise BackupError(f"{name} must be 32 bytes, base64url")
     return key
+
+
+def restore_key(file: Path) -> bytes:
+    """The key that opens this file: the X25519 private key, or the legacy symmetric key for a GXGBK1 file."""
+    with file.open("rb") as f:
+        legacy = f.read(len(MAGIC)) == LEGACY_MAGIC
+    return key_from_env("GXG_BACKUP_LEGACY_KEY" if legacy else "GXG_BACKUP_KEY")
+
+
+def _file_key(shared: bytes, ephemeral: bytes, recipient: bytes) -> bytes:
+    return HKDF(hashes.SHA256(), 32, None, MAGIC + ephemeral + recipient).derive(shared)
 
 
 def _aad(index: int, last: bool) -> bytes:
     return struct.pack(">QB", index, last)  # a dropped, reordered or truncated chunk fails to authenticate
 
 
-def encrypt(src: IO[bytes], dst: IO[bytes], key: bytes) -> None:
-    aead, index = AESGCM(key), 0
-    dst.write(MAGIC)
+def encrypt(src: IO[bytes], dst: IO[bytes], public_key: bytes) -> None:
+    """To the X25519 public key: only the holder of the private key can open the file."""
+    recipient = X25519PublicKey.from_public_bytes(public_key)
+    eph = X25519PrivateKey.generate()
+    eph_pub = eph.public_key().public_bytes_raw()
+    aead, index = AESGCM(_file_key(eph.exchange(recipient), eph_pub, public_key)), 0
+    dst.write(MAGIC + eph_pub)
     block = src.read(CHUNK)
     while True:
         following = src.read(CHUNK)
@@ -74,7 +96,19 @@ def encrypt(src: IO[bytes], dst: IO[bytes], key: bytes) -> None:
 
 
 def decrypt(src: IO[bytes], dst: IO[bytes], key: bytes) -> None:
-    if src.read(len(MAGIC)) != MAGIC:
+    """`key`: the X25519 private key, or the legacy symmetric key for a GXGBK1 file."""
+    magic = src.read(len(MAGIC))
+    if magic == MAGIC:
+        eph_pub = src.read(32)
+        if len(eph_pub) != 32:
+            raise BackupError("backup is truncated")
+        private = X25519PrivateKey.from_private_bytes(key)
+        try:
+            shared = private.exchange(X25519PublicKey.from_public_bytes(eph_pub))
+        except ValueError:
+            raise BackupError("backup is damaged, truncated or the key is wrong") from None
+        key = _file_key(shared, eph_pub, private.public_key().public_bytes_raw())
+    elif magic != LEGACY_MAGIC:
         raise BackupError("not a GxG backup")
     aead, index = AESGCM(key), 0
     head = src.read(4)
@@ -109,7 +143,7 @@ def prune(directory: Path, now: datetime) -> list[Path]:
     return old
 
 
-def backup(directory: Path, key: bytes, now: datetime) -> Path:
+def backup(directory: Path, public_key: bytes, now: datetime) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     final = directory / f"gxg-approval-{now.strftime(STAMP)}.dump.enc"
     tmp = final.with_suffix(".part")
@@ -119,7 +153,7 @@ def backup(directory: Path, key: bytes, now: datetime) -> Path:
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
         with os.fdopen(fd, "wb") as out:
-            encrypt(dump.stdout, out, key)
+            encrypt(dump.stdout, out, public_key)
         if dump.wait() != 0:
             raise BackupError("pg_dump failed")
         tmp.rename(final)  # a half-written file never looks like a backup
@@ -171,7 +205,7 @@ def main(argv: list[str] | None = None) -> int:
     now = datetime.now(UTC)
     try:
         if args.cmd == "backup":
-            path = backup(args.dir, key_from_env(), now)
+            path = backup(args.dir, key_from_env("GXG_BACKUP_PUBLIC_KEY"), now)
             print(f"backup: {path.name}")
             for p in prune(args.dir, now):
                 print(f"pruned: {p.name}")
@@ -185,7 +219,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{'FAIL' if old else 'PASS'}: {len(backups(args.dir)) - len(old)} backups within {KEEP_DAYS} days")
             return 1 if old else 0
         else:
-            summary = restore(args.file, args.target, key_from_env(), args.retention_days)
+            summary = restore(args.file, args.target, restore_key(args.file), args.retention_days)
             print("restored: " + ", ".join(f"{k}={v}" for k, v in sorted(summary.items())))
     except BackupError as exc:
         print(f"error: {exc}", file=sys.stderr)

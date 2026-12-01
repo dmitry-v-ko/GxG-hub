@@ -366,8 +366,9 @@ def test_approval_backup_cron_is_read_only_daily_and_keeps_its_secrets_to_itself
     assert svc["kind"] == "cron" and svc["schedule"].split()[2:] == ["*", "*", "*"]  # daily
     assert svc["env"]["PGUSER"] == "gxg_backup" and rd.ROLE_OF["approval-backup"] == "gxg_backup"
     assert svc["volume"] == "/var/backups/gxg-approval"
-    assert {s["as28"] for s in svc["secrets"].values()} == {"backup_key", "db_password"}
-    assert "approval-backup" in rd.AS28["backup_key"] and rd.AS28["backup_key"] == {"approval-backup"}
+    assert {s["as28"] for s in svc["secrets"].values()} == {"db_password"}  # no key that opens the backups
+    assert rd.AS28["backup_key"] == {"backup-vault"} and spec["services"]["backup-vault"]["kind"] == "vault"
+    assert svc["env"]["GXG_BACKUP_PUBLIC_KEY"] == "${{backup-vault.GXG_BACKUP_PUBLIC_KEY}}"
     assert not [p for p in rd.validate_spec(spec) if "approval-backup" in p]
     assert "check --dir" in svc["start"] and "backup --dir" in svc["start"]  # AC-M14-02 runs after every backup
     roles = (ROOT / "approval/deploy/roles.sql").read_text("utf-8")
@@ -388,3 +389,14 @@ def test_restore_drill_refuses_the_production_server(monkeypatch: pytest.MonkeyP
     }.items():  # fmt: skip
         monkeypatch.setenv(k, v)
     assert drill.main() == 2
+
+
+def test_backup_vault_publishes_the_public_half_of_its_x25519_key() -> None:
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+
+    mock = MockRailway()
+    assert run(mock) == 0
+    vault = mock.by_name("backup-vault")["vars"]
+    seed = X25519PrivateKey.from_private_bytes(_jwt.b64url_decode(vault["GXG_BACKUP_KEY"]))
+    assert _jwt.b64url_decode(vault["GXG_BACKUP_PUBLIC_KEY"]) == seed.public_key().public_bytes_raw()
+    assert "GXG_BACKUP_KEY" not in mock.by_name("approval-backup")["vars"]
