@@ -190,13 +190,20 @@
       }
     },
     "gxg-manifest.schema.json": {
-      "normative_sha256": "cdbb6caf3de7599427f25a116b74e5baa7bbd914560f3af87938be6b7f74f3e2",
+      "normative_sha256": "a7c1aebdad8c1b29bc9a0e705ecb843cb4fcab414890c3e86e750985e325e1bb",
       "required": {
         "/": [
           "connector",
           "contract",
           "tools",
           "version"
+        ],
+        "/allOf/0/then/properties/tools/items": [
+          "input_schema_sha256",
+          "upstream_tool"
+        ],
+        "/allOf/0/then/properties/tools/items/not": [
+          "executes_via"
         ],
         "/properties/tools/items": [
           "action",
@@ -206,9 +213,12 @@
           "resource",
           "version"
         ],
-        "/properties/tools/items/allOf/0/then": [
+        "/properties/tools/items/allOf/0/then/anyOf/0": [
           "executes_via",
           "preview"
+        ],
+        "/properties/tools/items/allOf/0/then/anyOf/1": [
+          "upstream_tool"
         ],
         "/properties/tools/items/allOf/1/then/not": [
           "executes_via"
@@ -276,7 +286,7 @@
       }
     },
     "platform-registry.schema.json": {
-      "normative_sha256": "f5794ab0484edad7903d567d05a059a47aa18d616c47c7ee5b0353df2898d9b9",
+      "normative_sha256": "be68c9c5edb59cfd42b25e222ccf6204b45db5dfc6892ae8097d0025a598feb4",
       "required": {
         "/": [
           "schema_version",
@@ -285,10 +295,22 @@
         "/properties/services/items": [
           "id",
           "kind",
-          "public_keys",
           "tenants"
         ],
         "/properties/services/items/allOf/0/then": [
+          "internal_url",
+          "public_keys"
+        ],
+        "/properties/services/items/allOf/1/then": [
+          "public_keys"
+        ],
+        "/properties/services/items/allOf/2/then": [
+          "gateway"
+        ],
+        "/properties/services/items/allOf/2/then/not/anyOf/0": [
+          "public_keys"
+        ],
+        "/properties/services/items/allOf/2/then/not/anyOf/1": [
           "internal_url"
         ],
         "/properties/services/items/properties/tools/items": [
@@ -296,6 +318,9 @@
           "effect_class",
           "name",
           "version"
+        ],
+        "/properties/services/items/properties/tools/items/properties/resource": [
+          "type"
         ],
         "/properties/webhooks/items": [
           "id",

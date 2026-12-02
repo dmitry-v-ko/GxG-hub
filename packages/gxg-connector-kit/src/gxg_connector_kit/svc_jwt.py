@@ -27,11 +27,12 @@ REQUIRED_CLAIMS = ("iss", "aud", "iat", "exp", "jti")
 class Service:
     id: str
     kind: str
-    public_keys: tuple[Ed25519PublicKey, ...]  # 1-2 active keys (AS-06)
+    public_keys: tuple[Ed25519PublicKey, ...]  # 1-2 active keys (AS-06); none for `upstream_mcp` (AS-32)
     tenants: frozenset[str]
     internal_url: str | None = None
     # AS-26: (name, version) → the bundle's tool entry (effect_class, action, executes_via, dispatch_timeout_s, …)
     tools: Mapping[tuple[str, str], Mapping[str, Any]] = field(default_factory=dict)
+    gateway: str | None = None  # `upstream_mcp` (AS-32): its gateway in ContextForge
 
     def serves(self, tenant: str) -> bool:
         """AS-25: the service is registered for this tenant (`*` = all, never allowed for connectors by schema)."""
@@ -47,10 +48,11 @@ def parse_registry(doc: Mapping[str, Any]) -> dict[str, Service]:
         services[s["id"]] = Service(
             id=s["id"],
             kind=s["kind"],
-            public_keys=tuple(_jwt.parse_public_key(k) for k in s["public_keys"]),
+            public_keys=tuple(_jwt.parse_public_key(k) for k in s.get("public_keys", [])),
             tenants=frozenset(s["tenants"]),
             internal_url=s.get("internal_url"),
             tools={(t["name"], t["version"]): t for t in s.get("tools", [])},
+            gateway=s.get("gateway"),
         )
     return services
 
