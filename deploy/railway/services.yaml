@@ -68,7 +68,8 @@ services:
     secrets:
       PILOT_AGENT_TOKEN: {gen: owner, as28: agent_token}
       SIGNALS_AGENT_TOKEN: {gen: owner, as28: agent_token}  # agent:t-pilot:signals (GXG_AGENT=signals setup)
-    owner_env: [PILOT_AGENT_IDS, SIGNALS_AGENT_IDS]
+      HERMES_AGENT_TOKEN: {gen: owner, as28: agent_token}  # agent:t-pilot:hermes (GXG_AGENT=hermes setup)
+    owner_env: [PILOT_AGENT_IDS, SIGNALS_AGENT_IDS, HERMES_AGENT_IDS]
 
   # ---------------------------------------------------------------- ContextForge (entry: tag:gateway)
   contextforge:

@@ -1,4 +1,7 @@
-# Pilot approval policy: every Telegram proposal needs a human, nothing is auto-approved. Format: docs/specs/approval-policy-v1.md
+# Pilot approval policy. Format: docs/specs/approval-policy-v1.md
+# Owner decision 2026-12-02: Hermes (the owner's assistant and voice channel) sends without a human in the three chats
+# of its propose grant, at most 30 per hour; every other proposal needs a human (one button in the OIDC session,
+# AS-30a). Quotas run first: the 31st proposal of an hour is rate_limited with retry_after_s, no intent (AP-05).
 tenant: t-pilot
 schema_version: 1
 
@@ -7,13 +10,26 @@ defaults:
   execution_window: 1h
 
 quotas:
-  propose_per_requester_per_hour: 10
+  propose_per_requester_per_hour: 30
   pending_per_requester_max: 5
   pending_per_tenant_max: 20
 
 rules:
   - id: tg-propose-human
-    description: "Every Telegram message proposal is approved by a person"
+    description: "Telegram message proposals of the pilot agent are approved by a person"
     match:
       tools: [telegram.message.propose]
+      requesters: [agent:t-pilot:pilot]
     decision: require_approval
+  - id: tg-propose-hermes-auto
+    description: "Hermes sends to the owner's three chats without a human (owner decision 2026-12-02)"
+    match:
+      tools: [telegram.message.propose]
+      requesters: [agent:t-pilot:hermes]
+      resources:
+        - telegram:tg-pilot/chat/tgc1_I9x0Dy0hLblcgy5bMjEJSo-jet-QZ8_w
+        - telegram:tg-pilot/chat/tgc1_fg2agKZmFgzytfmaAUzf3ZbkczoPSmN8
+        - telegram:tg-pilot/chat/tgc1_-xrk033uuz8qNKNE96ys5EKooJvWXVon
+    decision: auto_approve
+    limits:
+      max_per_hour: 30
