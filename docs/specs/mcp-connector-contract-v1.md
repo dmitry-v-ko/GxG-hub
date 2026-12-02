@@ -154,3 +154,32 @@ tools:
 - [MCP specification 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25)
 - [MCP authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
 - [ContextForge](https://github.com/IBM/mcp-context-forge)
+
+## Проект: разметка upstream-сервера
+
+> **Проект, не принято** (2026-12-02, [оценка и вопросы](../../reports/design/universal-approval.md), [EFF-34…EFF-40](effects-and-approval-v1.md#проект-эффекты-обычного-mcp-сервера)). MCC-01…MCC-11 для коннекторов не меняются.
+
+**MCC-12 — upstream MCP-сервер без доработки.**
+- Сервер, который не реализует этот контракт, подключается через шлюз ContextForge как есть. Hub описывает его инструменты разметкой: `connectors/<id>/gxg-manifest.yaml` с `contract: gxg-upstream-mcp/v1` (тот же загрузчик, lint и diff, вопрос Q6).
+- Для каждого инструмента: `name` (`<domain>.<tool>.propose` для фасада или `<domain>.<tool>.<verb>` для `read`), `upstream_tool` (имя на сервере), `version`, `effect_class`, `action` (`propose` или `read`), `resource` (`type`, `path` — JSON-путь в аргументах, например `$.to`, `normalize`), `forbidden_args`, `input_schema` и `input_schema_sha256`, по желанию `preview` и `receipt_path`.
+- Неразмеченный инструмент — `high_risk`, агенту закрыт (EFF-34). Класс не `read` без `resource.path` — ошибка lint.
+- **Граница.** Обычный MCP получает проверку прав на ресурс при `propose`, политику, квоты, kill switch и аудит. Он **не** получает: ограничение результата чтения (GR-16), исполнение ровно один раз и автоматический `reconcile`. Нужно что-то из этого — пишется коннектор по MCC.
+
+Пример (условный: имена инструментов Gmail MCP не проверены):
+
+```yaml
+connector: gmail
+version: 1.0.0
+contract: gxg-upstream-mcp/v1
+tools:
+  - name: gmail.send_email.propose
+    upstream_tool: send_email
+    version: 1.0.0
+    effect_class: external_effect
+    action: propose
+    resource: { type: recipient, path: "$.to", normalize: lower }
+    forbidden_args: [cc, bcc]
+    input_schema: schemas/send_email.input.json
+    input_schema_sha256: "<sha256 канонической inputSchema>"
+    preview: { title: "Письмо из Gmail", fields: { to: "Кому", subject: "Тема", body: "Текст" } }
+```
