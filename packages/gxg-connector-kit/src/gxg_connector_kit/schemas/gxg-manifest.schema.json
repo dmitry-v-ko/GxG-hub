@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.gxg.example/hub/v1/gxg-manifest.schema.json",
   "title": "GxG Connector Manifest v1",
-  "description": "gxg-manifest.yaml of a connector (MCC-01)",
+  "description": "gxg-manifest.yaml of a connector (MCC-01) or the Hub's markup of an upstream MCP server (MCC-12)",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -21,7 +21,10 @@
       "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
     },
     "contract": {
-      "const": "gxg-mcp-connector/v1"
+      "enum": [
+        "gxg-mcp-connector/v1",
+        "gxg-upstream-mcp/v1"
+      ]
     },
     "tools": {
       "type": "array",
@@ -41,6 +44,13 @@
           "name": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2}$"
+          },
+          "upstream_tool": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_.-]+$",
+            "description": "Upstream only (MCC-12): the tool's name on the upstream MCP server"
           },
           "version": {
             "type": "string",
@@ -91,6 +101,17 @@
                   "arg",
                   "backend"
                 ]
+              },
+              "path": {
+                "type": "string",
+                "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_]*)+$",
+                "description": "Upstream only (MCC-12, GR-26): dotted JSON path to the argument that is the resource, e.g. $.to"
+              },
+              "normalize": {
+                "enum": [
+                  "lower"
+                ],
+                "description": "Upstream only (GR-26): normalization of the resource value"
               }
             }
           },
@@ -143,6 +164,26 @@
                 }
               }
             }
+          },
+          "forbidden_args": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "description": "Upstream only (GR-27): arguments the facade refuses, e.g. cc, bcc"
+          },
+          "input_schema_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Upstream only (AS-34): SHA-256 of the JCS form of the input schema"
+          },
+          "receipt_path": {
+            "type": "string",
+            "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_]*)+$",
+            "description": "Upstream only (EFF-39): where the provider receipt is in structuredContent"
           }
         },
         "allOf": [
@@ -158,15 +199,24 @@
               }
             },
             "then": {
-              "required": [
-                "executes_via",
-                "preview"
-              ],
               "properties": {
                 "action": {
                   "const": "propose"
                 }
-              }
+              },
+              "anyOf": [
+                {
+                  "required": [
+                    "executes_via",
+                    "preview"
+                  ]
+                },
+                {
+                  "required": [
+                    "upstream_tool"
+                  ]
+                }
+              ]
             }
           },
           {
@@ -196,5 +246,33 @@
         ]
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "contract": {
+            "const": "gxg-upstream-mcp/v1"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "tools": {
+            "items": {
+              "required": [
+                "upstream_tool",
+                "input_schema_sha256"
+              ],
+              "not": {
+                "required": [
+                  "executes_via"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

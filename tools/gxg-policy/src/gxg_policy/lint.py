@@ -5,6 +5,9 @@ Runs on top of `load()`: schema errors come from there, this module adds what a 
 
 from __future__ import annotations
 
+import hashlib
+import json
+import unicodedata
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from itertools import combinations
@@ -18,6 +21,9 @@ from gxg_policy.load import REPO_ROOT, Finding, Policies, load, parse_ts, parse_
 # effects-and-approval-v1.md «Сроки по умолчанию»; a policy may only shorten them.
 SYSTEM_DEFAULTS = {"approval_ttl": 24 * 3600, "execution_window": 3600}
 EXPIRY_WARNING = timedelta(days=14)  # GR-06
+UPSTREAM = "gxg-upstream-mcp/v1"  # MCC-12
+INPUT_SCHEMA = "_input_schema"  # an upstream tool's loaded input schema (not a manifest field)
+UPSTREAM_ONLY = ("upstream_tool", "forbidden_args", "input_schema_sha256", "receipt_path")
 
 
 def seconds(duration: str) -> int:
@@ -66,9 +72,84 @@ def load_manifests(pol: Policies, paths: Iterable[Path]) -> None:
                         )
                     )
                 seen.add(t["name"])
+        if not bad:
+            bad = _upstream_findings(path, doc) if doc["contract"] == UPSTREAM else _mcc_findings(str(path), doc)
         pol.findings += bad
         if not bad:
             pol.manifests[doc["connector"]] = doc
+
+
+def _nfc(value: Any) -> Any:
+    if isinstance(value, str):
+        return unicodedata.normalize("NFC", value)
+    if isinstance(value, list):
+        return [_nfc(v) for v in value]
+    if isinstance(value, dict):
+        return {_nfc(k): _nfc(v) for k, v in value.items()}
+    return value
+
+
+def schema_sha256(schema: Any) -> str:
+    """AS-34: SHA-256 of the canonical form (EFF-05, kit `canonical.hash`) of an input schema."""
+    from gxg_policy.bundle import jcs  # noqa: PLC0415 (bundle imports this module)
+
+    return hashlib.sha256(jcs(_nfc(schema))).hexdigest()
+
+
+def _mcc_findings(file: str, doc: dict[str, Any]) -> list[Finding]:
+    """A connector's own manifest (MCC-01) carries no upstream markup: `upstream_tool` would replace executes_via."""
+    out = []
+    for i, t in enumerate(doc["tools"]):
+        extra = [k for k in UPSTREAM_ONLY if k in t]
+        extra += [f"resource.{k}" for k in ("path", "normalize") if k in t["resource"]]
+        if extra:
+            out.append(Finding(file, f"tools[{i}]", "upstream-field", f"upstream-only fields in a connector: {extra}"))
+    return out
+
+
+def _arg_schema(schema: Any, path: str) -> Any:
+    """The subschema `$.a.b` points at through `properties`, or None."""
+    node = schema
+    for key in path[2:].split("."):
+        node = node.get("properties", {}).get(key) if isinstance(node, dict) else None
+        if node is None:
+            return None
+    return node
+
+
+def _upstream_findings(path: Path, doc: dict[str, Any]) -> list[Finding]:
+    """MCC-12, GR-26, GR-27: the markup the facade and executor trust instead of the server's annotations."""
+    file, out = str(path), []
+    for i, t in enumerate(doc["tools"]):
+        at = f"tools[{i}]"
+        try:
+            schema = json.loads((path.parent / t["input_schema"]).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            out.append(Finding(file, f"{at}.input_schema", "input-schema", str(exc).replace("\n", " ")))
+            continue
+        if not isinstance(schema, dict) or schema.get("type") != "object":
+            out.append(Finding(file, f"{at}.input_schema", "input-schema", "not a JSON Schema of an object"))
+            continue
+        try:
+            digest = schema_sha256(schema)
+        except Exception as exc:  # BundleError: a float or an unsafe integer cannot be canonical
+            out.append(Finding(file, f"{at}.input_schema", "input-schema", str(exc)))
+            continue
+        if digest != t["input_schema_sha256"]:
+            out.append(Finding(file, f"{at}.input_schema_sha256", "schema-hash", f"the file hashes to {digest}"))
+        rpath = t["resource"].get("path")
+        if t["effect_class"] != "read":
+            if t["action"] != "propose":  # owner decision Q5: write_reversible goes through the facade too
+                out.append(Finding(file, f"{at}.action", "upstream-direct", "an upstream effect is only proposed"))
+            if rpath is None:  # GR-26: without it the Hub cannot check the resource
+                out.append(Finding(file, f"{at}.resource.path", "no-resource-path", "an effect needs resource.path"))
+        if rpath is not None:
+            if _arg_schema(schema, rpath) is None:
+                out.append(Finding(file, f"{at}.resource.path", "unknown-resource-arg", f"{rpath}: not in the schema"))
+            if rpath[2:].split(".")[0] in t.get("forbidden_args", []):
+                out.append(Finding(file, f"{at}.forbidden_args", "forbidden-resource", "the resource is forbidden"))
+        t[INPUT_SCHEMA] = schema
+    return out
 
 
 def rid_overlap(a: str, b: str) -> bool:
@@ -277,6 +358,16 @@ class _Linter:
             if t != "*" and t not in self.pol.tenants:
                 self.err(file, path, "unknown-tenant", f"no tenants/ file for {t!r}", "warning")
 
+    def kinds(self, file: str, doc: dict[str, Any]) -> None:
+        """A connector's tools come from an MCC manifest, an upstream server's from its markup (MCC-12, AS-32)."""
+        want = {"connector": "gxg-mcp-connector/v1", "upstream_mcp": UPSTREAM}
+        for i, svc in enumerate(doc["services"]):
+            m = self.pol.manifests.get(svc["id"])
+            if svc["kind"] in want and m is not None and m["contract"] != want[svc["kind"]]:
+                self.err(file, f"services[{i}].kind", "contract-kind", f"{svc['kind']} with a {m['contract']} manifest")
+            elif svc["kind"] == "upstream_mcp" and m is None:  # Q4: unmarked tools stay closed, no facade
+                self.err(file, f"services[{i}].id", "no-markup", "no markup: every tool stays closed", "warning")
+
 
 def lint(root: Path, manifests: Iterable[Path] | None = None, now: datetime | None = None) -> Policies:
     pol = load(root)
@@ -288,5 +379,6 @@ def lint(root: Path, manifests: Iterable[Path] | None = None, now: datetime | No
         linter.approval_file(file, doc)
     if pol.platform:
         linter.platform_file(*pol.platform)
+        linter.kinds(*pol.platform)
     pol.findings += linter.out
     return pol

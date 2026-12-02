@@ -22,7 +22,6 @@
         "required": [
           "id",
           "kind",
-          "public_keys",
           "tenants"
         ],
         "properties": {
@@ -35,7 +34,8 @@
               "connector",
               "executor",
               "approval_api",
-              "approval_mcp"
+              "approval_mcp",
+              "upstream_mcp"
             ]
           },
           "tenants": {
@@ -49,6 +49,11 @@
           "internal_url": {
             "type": "string",
             "pattern": "^https://[^/\\s]+(/\\S*)?$"
+          },
+          "gateway": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$",
+            "description": "upstream_mcp only (AS-32): the gateway of this server in ContextForge"
           },
           "public_keys": {
             "type": "array",
@@ -77,6 +82,13 @@
                 "name": {
                   "type": "string",
                   "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2}$"
+                },
+                "upstream_tool": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_.-]+$",
+                  "description": "Upstream only (MCC-12): the tool's name on the upstream MCP server"
                 },
                 "version": {
                   "type": "string",
@@ -108,6 +120,54 @@
                 },
                 "preview": {
                   "$ref": "gxg-manifest.schema.json#/properties/tools/items/properties/preview"
+                },
+                "resource": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]*$"
+                    },
+                    "path": {
+                      "type": "string",
+                      "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_]*)+$",
+                      "description": "Upstream only (MCC-12, GR-26): dotted JSON path to the argument that is the resource, e.g. $.to"
+                    },
+                    "normalize": {
+                      "enum": [
+                        "lower"
+                      ]
+                    }
+                  },
+                  "description": "upstream_mcp only (GR-26)"
+                },
+                "forbidden_args": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "description": "Upstream only (GR-27): arguments the facade refuses, e.g. cc, bcc"
+                },
+                "input_schema": {
+                  "type": "object",
+                  "description": "upstream_mcp only (EFF-35): the input schema the facade publishes, from the markup, never from the server"
+                },
+                "input_schema_sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$",
+                  "description": "Upstream only (AS-34): SHA-256 of the JCS form of the input schema"
+                },
+                "receipt_path": {
+                  "type": "string",
+                  "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_]*)+$",
+                  "description": "Upstream only (EFF-39): where the provider receipt is in structuredContent"
                 }
               }
             }
@@ -124,8 +184,64 @@
             },
             "then": {
               "required": [
-                "internal_url"
+                "internal_url",
+                "public_keys"
               ],
+              "properties": {
+                "tenants": {
+                  "items": {
+                    "not": {
+                      "const": "*"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "executor",
+                    "approval_api",
+                    "approval_mcp"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "public_keys"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "upstream_mcp"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "gateway"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "public_keys"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "internal_url"
+                    ]
+                  }
+                ]
+              },
               "properties": {
                 "tenants": {
                   "items": {

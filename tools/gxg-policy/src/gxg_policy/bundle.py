@@ -11,7 +11,7 @@ from typing import Any
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
-from gxg_policy.lint import expand
+from gxg_policy.lint import INPUT_SCHEMA, expand
 from gxg_policy.load import Policies, validator
 
 BUNDLE = "grants-bundle.json"
@@ -20,6 +20,8 @@ MAX_SAFE_INT = 2**53 - 1
 SCHEMA = "grants-bundle.schema.json"
 # GR-11a: what a bundle carries of each manifest tool (source of truth for AS-26).
 TOOL_KEYS = ("name", "version", "effect_class", "action", "executes_via", "dispatch_timeout_s", "preview")
+# MCC-12, AS-32: an upstream tool also carries its markup; `executes_via` is the upstream tool's own name.
+UPSTREAM_KEYS = ("upstream_tool", "resource", "forbidden_args", "input_schema_sha256", "receipt_path")
 
 
 class BundleError(Exception):
@@ -75,6 +77,9 @@ def bundle_doc(pol: Policies, bundle_version: str, built_at: str) -> dict[str, A
         if svc["kind"] == "connector":
             tools = pol.manifests.get(svc["id"], {}).get("tools", [])
             svc["tools"] = [{k: t[k] for k in TOOL_KEYS if k in t} for t in tools]
+        elif svc["kind"] == "upstream_mcp":
+            tools = pol.manifests.get(svc["id"], {}).get("tools", [])
+            svc["tools"] = [_upstream_tool(t) for t in tools]
     doc = {
         "schema_version": 1,
         "bundle_version": bundle_version,
@@ -84,6 +89,14 @@ def bundle_doc(pol: Policies, bundle_version: str, built_at: str) -> dict[str, A
     }
     check_shape(doc)
     return doc
+
+
+def _upstream_tool(t: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {k: copy.deepcopy(t[k]) for k in TOOL_KEYS + UPSTREAM_KEYS if k in t}
+    if t["effect_class"] != "read":  # T1 refuses a tool without executes_via (nothing could execute it)
+        out["executes_via"] = t["upstream_tool"]
+    out["input_schema"] = copy.deepcopy(t[INPUT_SCHEMA])  # EFF-35: the facade publishes this, never the server's
+    return out
 
 
 def check_shape(doc: Any) -> None:

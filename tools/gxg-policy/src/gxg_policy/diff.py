@@ -203,8 +203,8 @@ class _Diff:
                     for t in set(b[sid]["tenants"]) - set(h[sid]["tenants"]):
                         self.add(False, **e, change="tenant_removed", service_tenant=t)
                     # A new key lets its holder act as the service (AS-06): widening; a dropped key narrows.
-                    self.sets(e, "public_keys", b[sid]["public_keys"], h[sid]["public_keys"])
-                    for f in ("kind", "internal_url"):
+                    self.sets(e, "public_keys", b[sid].get("public_keys", []), h[sid].get("public_keys", []))
+                    for f in ("kind", "internal_url", "gateway"):
                         if b[sid].get(f) != h[sid].get(f):
                             self.add(True, **e, change=f"{f}_changed")
 
@@ -222,9 +222,16 @@ class _Diff:
                 bc, hc = b[key]["effect_class"], h[key]["effect_class"]
                 if bc != hc:  # either way: rules may match by effect_classes, so a raise can drop a deny or quorum
                     self.add(True, **e, change="effect_class_changed", base=bc, head=hc)
-                for f in ("action", "executes_via"):
+                # GR-28: an upstream tool's markup is part of the rights (which argument is the resource, which
+                # schema the facade publishes, which tool runs); a dropped forbidden argument widens.
+                for f in ("action", "executes_via", "upstream_tool", "resource", "input_schema_sha256"):
                     if b[key].get(f) != h[key].get(f):
                         self.add(True, **e, change=f"{f}_changed", base=b[key].get(f), head=h[key].get(f))
+                fb, fh = set(b[key].get("forbidden_args", [])), set(h[key].get("forbidden_args", []))
+                if fb - fh:
+                    self.add(True, **e, change="forbidden_args_removed", forbidden_args=sorted(fb - fh))
+                if fh - fb:
+                    self.add(False, **e, change="forbidden_args_added", forbidden_args=sorted(fh - fb))
 
 
 def _key(e: Entry) -> str:
