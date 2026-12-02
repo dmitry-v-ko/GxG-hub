@@ -350,3 +350,15 @@ Identity проверяется так же, как в любом коннект
   - пишет `decisions` с `step_up = false` и `decided_by = oidc:…`.
 
   Цена решения: взломанный `ui` или украденная cookie сессии позволяют одобрить intents без step-up от имени approver'а. Ограничения: UI доступен только из tailnet (SEC-26), cookie `__Host-`/`Strict`/`HttpOnly`, квоты `propose` (AP-05), лимиты политики, kill switch (EFF-18), аудит каждого решения. Intents `high_risk` и правила со `step_up: true` этим путём не решаются.
+
+## Эффекты обычного MCP-сервера
+
+> **Принято владельцем 2026-12-02** (решения Q1–Q6 — варианты по умолчанию; [оценка и решения](../../reports/design/universal-approval.md), [EFF-34…EFF-40](effects-and-approval-v1.md#эффекты-обычного-mcp-сервера)). Переходы T1…T18, политика, квоты, kill switch, AS-30/AS-30a и аудит не меняются.
+
+- **AS-31. `approval_mcp` создаёт intents от имени агента.** В таблицу AS-06 для `approval_mcp` добавляется `POST /v1/intents`. Тело — то же `intent-create` плюс `connector_id` (ID upstream-сервиса). Requester берётся из проверенной identity агента (SEC-03), как в AS-11a; в аудите `identity_mode = gateway_attested`. T1 ищет tool в записи сервиса `connector_id` (AS-26), а не у вызывающего; сервис должен иметь `kind: upstream_mcp` и обслуживать tenant'а (AS-25). Для `kind: connector` всё как раньше.
+- **AS-32. Реестр: `kind: upstream_mcp`.** Запись upstream-сервиса: `id`, `kind: upstream_mcp`, `tenants` (без `*`), `gateway` (имя шлюза в ContextForge), `tools` из разметки ([MCC-12](mcp-connector-contract-v1.md#разметка-upstream-сервера)). `public_keys` и `internal_url` не нужны: сервис сам ничего не вызывает. `executes_via` = имя сырого инструмента.
+- **AS-33. Драйвер executor'а.** Executor выбирает драйвер по `kind` сервиса intent'а. `connector` — как сейчас (EFF-17…EFF-19, AS-12…AS-14). `upstream_mcp` — T7 reserve, затем T9 `gxg_dispatch` самим executor'ом, затем один `tools/call` сырого инструмента через ContextForge под identity executor'а, таймаут ≤ 20 с (MCC-08), затем T11/T13 по EFF-39. Execution token не выпускается: его некому проверять. `max_attempts` для таких intents = 1.
+- **AS-34. Сверка схемы перед вызовом.** Перед `dispatch` executor сравнивает SHA-256 канонической `inputSchema` инструмента из `tools/list` шлюза с `input_schema_sha256` разметки. Расхождение — отказ до `dispatch` (T12a), алерт оператору.
+- **AS-35. PDP.** Из реестра генерируется правило `unified_pdp`, стоящее сразу после `deny:agents-never-execute`: запрет всем ролям на сырые инструменты upstream с классом не `read`, кроме identity executor'а. Identity executor'а разрешены только эти инструменты.
+- **AS-27, дополнение.** `gxg_executor` получает `EXECUTE` на `gxg_dispatch` (миграция 0008). Таблица прав в остальном та же.
+- **AS-28/AS-29, дополнение.** Executor получает токен своей identity в ContextForge (секрет только у него) и исходящий доступ к ContextForge. Учётные данные провайдера остаются в ContextForge (решение Q1).
