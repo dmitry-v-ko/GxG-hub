@@ -307,3 +307,10 @@ partial/unavailable, без pii, rate_limited), но после сбора Teleg
 - Нестабильные стенд-тесты: GxG-hub #22. Клиент стенда переиспользовал соединение, которое шлюз закрывал (`RemoteProtocolError` в `test_mc03`, `test_mc02`). Без пула вскрылась ошибка `test_mc04`: проверка «все воркеры отказывают» шла раньше TTL отзыва 5 с (SEC-20); теперь — через 6 с. `m5-stand` 55/55 во всех трёх фазах.
 - mutmut approval и approval/ui закрыт ещё 2026-11-26 (PR #8); отчёт GO/NO-GO обновлён.
 - Остаётся на стороне владельца: оплата GitHub Actions (CI gxg_agents_v2 не стартует; гейт — локальный прогон). Копии бэкапов вне Railway нет (go-live).
+
+## 2026-12-02 — Hermes подключён к Hub
+
+- GxG-hub #24 (a496c0f): агент `agent:t-pilot:hermes`. Telegram: чтение и `propose` в три чата подключения, отправка без человека (`auto_approve` `tg-propose-hermes-auto`, квота 30 в час → `rate_limited`). Плюс `effects.status`/`cancel` и чтение KB. Новых механизмов не понадобилось: `auto_approve`, лимиты, квоты и AS-30a уже были в коде.
+- Пилот: `claude/m13-deploy` = main, бандл перевыпущен, `pilot_agent.py setup` с `GXG_AGENT=hermes`. Виртуальные серверы: telegram `688550a7…`, approval `1466a1c3…`, kb `b78d7d97…`; токен — `pilot-agent.HERMES_AGENT_TOKEN`.
+- Найдено при выкатке: правила PDP — переменная `GXG_CONFIG__UNIFIED_PDP_RULES`, которую `railway_deploy` заполняет из файла только один раз; новое правило Hermes в ContextForge не попало (PDP_DENY). Переменная обновлена, ContextForge перезапущен. Нужна правка: `--verify` должен сверять её с файлом.
+- Проверено от имени Hermes: `tools/list` — ровно 9 инструментов; `chats.list` — три чата; `messages.search`, `kb.documents.search` работают; тестовое сообщение в «GxG Agents» — intent `e49aec37…`, `approved` сразу, `succeeded`, режим `auto`.
