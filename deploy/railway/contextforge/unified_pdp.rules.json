@@ -83,9 +83,21 @@
       "tools.invoke.telegram-t-pilot-telegram-chats-list",
       "tools.invoke.telegram-t-pilot-telegram-messages-search",
       "tools.invoke.telegram-t-pilot-telegram-thread-read",
+      "tools.invoke.telegram-t-pilot-telegram-message-propose",
+      "tools.invoke.approval-t-pilot-effects-status",
+      "tools.invoke.approval-t-pilot-effects-cancel",
+      "tools.invoke.kb-t-pilot-kb-documents-search",
+      "tools.invoke.kb-t-pilot-kb-documents-get",
+      "tools.invoke.kb-t-pilot-kb-context-get",
       "tools.invoke.telegram.chats.list",
       "tools.invoke.telegram.messages.search",
-      "tools.invoke.telegram.thread.read"
+      "tools.invoke.telegram.thread.read",
+      "tools.invoke.telegram.message.propose",
+      "tools.invoke.effects.status",
+      "tools.invoke.effects.cancel",
+      "tools.invoke.kb.documents.search",
+      "tools.invoke.kb.documents.get",
+      "tools.invoke.kb.context.get"
     ],
     "resource_types": [
       "tool"
@@ -93,6 +105,6 @@
     "resource_ids": [
       "*"
     ],
-    "reason": "Hermes agent (owner decision 2026-12-01): Telegram read only (list its chats, search, read a thread); the gateway-prefixed and the original tool names"
+    "reason": "Hermes agent (owner decisions 2026-12-01/02): Telegram read and message proposal (approved by the owner), effect status and cancel, KB read; the gateway-prefixed and the original tool names"
   }
 ]

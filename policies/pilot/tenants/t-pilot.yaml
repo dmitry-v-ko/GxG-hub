@@ -15,7 +15,7 @@ principals:
   agents:
     - id: agent:t-pilot:pilot
     - id: agent:t-pilot:signals  # Signals (gxg_agents_v2): participants collection, owner decision 2026-11-29
-    - id: agent:t-pilot:hermes  # Hermes on the owner's Mac mini: Telegram read only, owner decision 2026-12-01
+    - id: agent:t-pilot:hermes  # Hermes on the owner's Mac mini: Telegram read + propose, KB read (owner 2026-12-01/02)
 
   humans:
     - id: oidc:https://accounts.google.com:115004991056982692610
@@ -61,9 +61,19 @@ grants:
       - telegram:tg-pilot/chat/tgc1_-xrk033uuz8qNKNE96ys5EKooJvWXVon  # «Serbia IT Jobs [RU/UA/ENG]»
     expires_at: "2026-12-24T00:00:00Z"
     reason: "Hermes: read the chats of the connection"
+  # Hermes (owner decision 2026-12-02): propose a message in the same three chats; every send is approved by the owner.
+  - id: tg-hermes-propose
+    subjects: [agent:t-pilot:hermes]
+    actions: [propose]
+    resources:
+      - telegram:tg-pilot/chat/tgc1_I9x0Dy0hLblcgy5bMjEJSo-jet-QZ8_w  # «Dmitry Kozlov» (private)
+      - telegram:tg-pilot/chat/tgc1_fg2agKZmFgzytfmaAUzf3ZbkczoPSmN8  # «GxG Agents»
+      - telegram:tg-pilot/chat/tgc1_-xrk033uuz8qNKNE96ys5EKooJvWXVon  # «Serbia IT Jobs [RU/UA/ENG]»
+    expires_at: "2026-12-24T00:00:00Z"
+    reason: "Hermes: messages to the owner's chats, each approved by the owner with a passkey"
   # KB (M6): read-only collections of the Supabase KB visible to the role gxg_kb_reader; no write, no propose.
   - id: kb-pilot-read
-    subjects: [agent:t-pilot:pilot]
+    subjects: [agent:t-pilot:pilot, agent:t-pilot:hermes]
     actions: [read]
     resources:
       - kb:kb-pilot/collection/tool
@@ -71,4 +81,4 @@ grants:
       - kb:kb-pilot/collection/insight
       - kb:kb-pilot/collection/growth_hack
     expires_at: "2026-12-24T00:00:00Z"
-    reason: "Pilot M13: KB read for the pilot agent (owner decision 2026-11-25)"
+    reason: "Pilot M13: KB read for the pilot agent (owner decision 2026-11-25) and Hermes (2026-12-02)"
