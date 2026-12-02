@@ -5,7 +5,8 @@
 #   secrets    NAME: {gen: <generator>, as28: <row of the AS-28 table>}. `gen: owner` = the owner sets the value in
 #              Railway; any other generator creates it inside the script, once (never overwritten), straight into the
 #              variables of this service only. Nothing is printed or written to disk.
-#   seed       non-secret values written once (the owner edits them later); `file:` = read from this repository
+#   seed       non-secret values written once (the owner edits them later); `file:` = repository config, kept equal
+#              to that file (the deploy rewrites a differing value and redeploys; --verify fails on drift)
 #   config     non-secret values the script generates once, with or from a secret (public keys, JWKS)
 #   internal_urls  variables whose host must be *.railway.internal (AC-M14-11)
 # No service has a public domain, a custom domain or a TCP Proxy. Funnel is off.

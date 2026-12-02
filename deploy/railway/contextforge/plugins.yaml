@@ -1,5 +1,5 @@
-# Initial plugin config of the pilot ContextForge (seeded once into GXG_CONFIG__PLUGINS_YAML; the operator edits the
-# Railway variable afterwards). `tenants` and `connectors` are filled in after the bootstrap (team and gateway ids),
+# Plugin config of the pilot ContextForge (GXG_CONFIG__PLUGINS_YAML: the deploy keeps the Railway variable equal to
+# this file and redeploys on a change; --verify fails on drift, so edit here, not in Railway). `tenants` and `connectors` are filled in after the bootstrap (team and gateway ids),
 # see docs/runbooks/m13-pilot-deploy.md. Files are materialised by deploy/railway/entrypoint.sh into /dev/shm/gxg-files.
 plugin_dirs: []
 plugins:

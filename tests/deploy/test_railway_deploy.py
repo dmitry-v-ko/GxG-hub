@@ -400,3 +400,40 @@ def test_backup_vault_publishes_the_public_half_of_its_x25519_key() -> None:
     seed = X25519PrivateKey.from_private_bytes(_jwt.b64url_decode(vault["GXG_BACKUP_KEY"]))
     assert _jwt.b64url_decode(vault["GXG_BACKUP_PUBLIC_KEY"]) == seed.public_key().public_bytes_raw()
     assert "GXG_BACKUP_KEY" not in mock.by_name("approval-backup")["vars"]
+
+
+def test_a_changed_rules_file_fails_verify_and_apply_writes_it_once(
+    deployed: MockRailway, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """2026-12-02: the seeded-once rules variable kept the old rules, every new agent call got PDP_DENY."""
+    spec = rd.load_spec()
+    for svc in spec["services"].values():  # a copy of the repository files the spec seeds from
+        for seed in (svc.get("seed") or {}).values():
+            if isinstance(seed, dict) and "file" in seed:
+                (tmp_path / seed["file"]).parent.mkdir(parents=True, exist_ok=True)
+                (tmp_path / seed["file"]).write_bytes((ROOT / seed["file"]).read_bytes())
+    set_owner_values(deployed)
+    assert run(deployed, "--finalize") == 0
+    deployer = rd.Deployer(rd.Railway(deployed), spec, rd.Out(), root=tmp_path)
+    assert deployer.verify()
+    var, rules = "GXG_CONFIG__UNIFIED_PDP_RULES", tmp_path / "deploy/railway/contextforge/unified_pdp.rules.json"
+    rules.write_text(json.dumps(json.loads(rules.read_text("utf-8")), indent=4), "utf-8")  # same JSON, other text
+    assert deployer.verify()
+    new_rules = [*json.loads(rules.read_text("utf-8")), {"id": "t-pilot.new-agent", "roles": ["new"]}]
+    rules.write_text(json.dumps(new_rules), "utf-8")
+    capsys.readouterr()
+    assert not deployer.verify()
+    out = capsys.readouterr().out
+    assert f"FAIL contextforge: {var} equals" in out and "t-pilot.new-agent" not in out
+
+    deployer.apply()  # (it also brings back the transient db-init job, finalized again below)
+    assert json.loads(deployed.by_name("contextforge")["vars"][var]) == new_rules
+    out = capsys.readouterr().out
+    assert f"set variables on contextforge: {var}\n" in out and "redeploy contextforge" in out
+    assert "t-pilot.new-agent" not in out
+    assert run(deployed, "--finalize") == 0
+    assert deployer.verify()
+    capsys.readouterr()
+    deployer.apply()  # written once, not on every run
+    out = capsys.readouterr().out
+    assert "set variables on contextforge" not in out and "redeploy contextforge" not in out

@@ -269,6 +269,17 @@ def validate_planned(spec: dict[str, Any]) -> list[str]:
 
 
 # ---------------------------------------------------------------------------------------------------------- values
+def seed_file_matches(path: Path, live: str | None) -> bool:
+    """A `{file: ...}` seed is repository config: it must equal its file (parsed JSON for .json, exact text otherwise)."""
+    want = path.read_text("utf-8")
+    if live is None or path.suffix != ".json":
+        return live == want
+    try:
+        return bool(json.loads(live) == json.loads(want))
+    except ValueError:
+        return False
+
+
 def b64url(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
@@ -512,10 +523,13 @@ class Values:
             dockerfile = (svc.get("source") or {}).get("dockerfile")
             if dockerfile and have.get("RAILWAY_DOCKERFILE_PATH") != dockerfile:
                 self.put(svc_name, "RAILWAY_DOCKERFILE_PATH", dockerfile, secret=False)
-            for var, spec in (svc.get("seed") or {}).items():  # written once, the owner edits them afterwards
-                if var not in have:
-                    value = (self.root / spec["file"]).read_text("utf-8") if "file" in spec else str(spec)
-                    self.put(svc_name, var, value, secret=False)
+            for var, spec in (svc.get("seed") or {}).items():
+                if isinstance(spec, dict) and "file" in spec:  # repository config: kept equal to its file
+                    path = self.root / spec["file"]
+                    if not seed_file_matches(path, have.get(var)):
+                        self.put(svc_name, var, path.read_text("utf-8"), secret=False)
+                elif var not in have:  # a literal seed is written once, the owner edits it afterwards
+                    self.put(svc_name, var, str(spec), secret=False)
             for var, sec in secrets_of(svc).items():
                 if have.get(var):
                     self.out.add(have[var])
@@ -808,6 +822,13 @@ class Deployer:
                 extra = sorted(set(actual) - declared_names(svc))
                 check(not extra, name, f"no undeclared variables: {extra}")
             check(all(actual.get(k) for k in declared_secret & set(actual)), name, "secret values are not empty")
+            for var, seed in (svc.get("seed") or {}).items():  # names only: values are never printed
+                if isinstance(seed, dict) and "file" in seed:
+                    check(
+                        seed_file_matches(self.root / seed["file"], actual.get(var)),
+                        name,
+                        f"{var} equals {seed['file']} (run the deploy to apply it)",
+                    )
             for var, gen in (svc.get("config") or {}).items():  # a public half taken from another service's key
                 if str(gen).startswith("caller_keys:"):
                     check(
@@ -897,8 +918,11 @@ def dry_run(spec: dict[str, Any], out: Out) -> int:
             out.say(f"    secret {var}: {how}" + (f", AS-28 {sec['as28']}" if sec.get("as28") else ""))
         for var in list(svc.get("owner_env") or []) + list(svc.get("build_args") or {}):
             out.say(f"    owner variable {var}")
-        for var in list(svc.get("seed") or {}) + list(svc.get("config") or {}):
-            out.say(f"    generated/seeded once {var}")
+        for var, seed in (svc.get("seed") or {}).items():
+            file_seed = isinstance(seed, dict) and "file" in seed
+            out.say(f"    {'kept equal to ' + seed['file'] if file_seed else 'seeded once'} {var}")
+        for var in svc.get("config") or {}:
+            out.say(f"    generated once {var}")
     for name, svc in (spec.get("planned") or {}).items():
         out.say(f"- {name} [{svc['kind']}, PLANNED, not deployed] cron {svc['schedule']}: {svc['start']}")
     for p in problems + validate_planned(spec):
