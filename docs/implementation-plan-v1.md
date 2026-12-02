@@ -752,6 +752,17 @@ flowchart TD
 3. Лимит запросов ContextForge — один бюджет на класс пути; `/rpc` в этот класс не входит. HTTP 429 шлюза клиент Signals с 2026-12-01 читает как `rate_limited` с `Retry-After` (gxg_agents_v2 #368).
 4. Живой прогон MC-06…MC-13 на сервисе с реальным аккаунтом Telegram.
 
+## Решения владельца 2026-12-02 (вечер): Gmail
+
+| Вопрос | Решение | Почему |
+| --- | --- | --- |
+| Чем читать Gmail (этап 1, `gmail.readonly`) | Официальный удалённый Gmail MCP Google (`https://gmailmcp.googleapis.com/mcp/v1self` — без отправки), подключённый к ContextForge как upstream; OAuth Google проходит владелец в браузере, токен хранит шлюз | Ничего не хостим, `client_secret` не у нас на сервере, сервер принимает токен Google в `Authorization`. Запасной вариант — свой контейнер `taylorwilsdon/google_workspace_mcp` с `--read-only` |
+| Чем отправлять Gmail (этап 2) | Отдельный маленький коннектор по MCC: сам собирает письмо со своим `Message-ID`, шлёт через Gmail API `users.messages.send` (`raw`), `reconcile` — поиск в «Отправленных» по `rfc822msgid:` | Ни один готовый Gmail MCP не даёт задать `Message-ID` (taylorwilsdon — проверено по коду, Google — не опубликовано), без него неясный исход не проверить. MCC даёт «ровно один раз» вместо «не больше одного раза» универсального пути |
+
+Исследование серверов (2026-12-02): официальный Google — Streamable HTTP, токен Google в `Authorization`, у OAuth-клиента нужна пометка «AI-powered agent»; `taylorwilsdon/google_workspace_mcp` — MIT, свой контейнер, `readOnlyHint` есть, свой `Message-ID` и raw MIME не принимает; `GongRzhe/Gmail-MCP-Server` — архив, только stdio. Не проверено до живого подключения: принимает ли сервер Google токен, переданный ContextForge, работает ли он только с `gmail.readonly`, поддерживает ли ContextForge нужную Google elicitation; сохраняет ли Gmail переданный `Message-ID` (одна тестовая отправка).
+
+Универсальное утверждение (PR #25) остаётся для любых других upstream MCP; для отправки Gmail оно не нужно.
+
 ## Изменения от 2026-12-02
 
 Решение владельца: Hermes (личный ассистент и голосовой канал владельца) — агент `agent:t-pilot:hermes` пилота, отправляет сообщения в Telegram без утверждения человеком. Новой реализации не потребовалось, всё уже было в коде:
