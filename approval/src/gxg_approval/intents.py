@@ -169,14 +169,32 @@ def _validate(body: Any) -> dict[str, Any]:
     return valid
 
 
+def _target(bundle: Bundle, caller: Service, tool_key: str, version: str) -> Service | None:
+    """Whose tool this is: the calling connector's own, or (AS-31) for the `approval_mcp` facade the
+    `upstream_mcp` service whose markup has it (tool names are unique across the bundle: gxg-policy lint)."""
+    if caller.kind == "connector":
+        return caller
+    if caller.kind != "approval_mcp":
+        return None
+    owners = [s for s in bundle.platform.values() if s.kind == "upstream_mcp" and (tool_key, version) in s.tools]
+    return owners[0] if len(owners) == 1 else None
+
+
 def propose(conn: psycopg.Connection[Any], bundle: Bundle, caller: Service, body: Any, encryptor: Encryptor) -> Created:
-    """T1. `caller` is the verified connector (service JWT, AS-06)."""
+    """T1. `caller` is the verified connector, or the `approval_mcp` facade of an upstream server (AS-31)."""
     req = _validate(body)
     tenant, requester = req["requester"]["tenant_id"], req["requester"]["principal"]
     grants = bundle.tenants.get(tenant)
-    if not caller.serves(tenant) or grants is None or requester not in grants.principals:  # AS-25, AS-08
-        raise GxgError("permission_denied", "connector or requester is not registered for this tenant")
-    tool = caller.tools.get((req["tool_key"], req["tool_version"]))  # AS-26: only from the bundle
+    target = _target(bundle, caller, req["tool_key"], req["tool_version"])
+    registered = target is not None and caller.serves(tenant) and target.serves(tenant)  # AS-25 (AS-31: both)
+    if target is None or not registered or grants is None or requester not in grants.principals:  # AS-08
+        raise GxgError(
+            "permission_denied",
+            "tool is not a registered effect tool of this connector"
+            if target is None
+            else "connector or requester is not registered for this tenant",
+        )
+    tool = target.tools.get((req["tool_key"], req["tool_version"]))  # AS-26: only from the bundle
     if (
         tool is None
         or tool["action"] != "propose"
@@ -245,7 +263,8 @@ def propose(conn: psycopg.Connection[Any], bundle: Bundle, caller: Service, body
                 refusal = GxgError("permission_denied", "denied by the approval policy")
             else:
                 row = _insert(
-                    conn, cur, req, tool=tool, caller=caller, decision=decision, bundle_version=bundle.version,
+                    conn, cur, req, tool=tool, caller=caller, target=target, decision=decision,
+                    bundle_version=bundle.version,
                     args_hash=args_hash, args_ct=args_ct, preview_ct=preview_ct,
                     approvers=approver_set(grants.roles, decision.approvers),
                 )  # fmt: skip
@@ -266,6 +285,7 @@ def _insert(
     *,
     tool: Mapping[str, Any],
     caller: Service,
+    target: Service,
     decision: policy.Outcome,
     bundle_version: str,
     args_hash: str,
@@ -286,7 +306,7 @@ def _insert(
                 "task": req.get("business_task_id"),
                 "tool": req["tool_key"],
                 "version": req["tool_version"],
-                "connector": caller.id,
+                "connector": target.id,
                 "execute": tool["executes_via"],
                 "connection": req["connection_id"],
                 "resource": req["resource_id"],
@@ -305,7 +325,8 @@ def _insert(
                 "ttl": decision.approval_ttl_s,
                 "approved": approved,
                 "window": decision.execution_window_s,
-                "attempts": decision.max_attempts,
+                # EFF-38: an upstream server has no provider idempotency key: one attempt, never a retry
+                "attempts": 1 if target.kind == "upstream_mcp" else decision.max_attempts,
             },
         ).fetchone()
         or {}
@@ -333,7 +354,7 @@ def _insert(
         tenant,
         {
             "requester": requester,
-            "identity_mode": "connector_attested",
+            "identity_mode": "connector_attested" if caller is target else "gateway_attested",  # AS-31
             "rule_ids": list(decision.rule_ids),
             "mode": decision.mode,
             "args_hash": args_hash,

@@ -256,8 +256,11 @@ def test_unknown_connector_or_foreign_key(client: TestClient, world: Any, owner:
     forged = world.auth("demo", signer=Ed25519PrivateKey.generate())
     r = client.post("/v1/intents", json=world.body(), headers=forged)
     assert r.status_code == 401 and r.json()["code"] == "unauthenticated"
-    for headers in ({}, {"Authorization": "Basic abc"}, world.auth("approval-mcp"), world.auth("demo", aud="x")):
+    for headers in ({}, {"Authorization": "Basic abc"}, world.auth("executor"), world.auth("demo", aud="x")):
         assert client.post("/v1/intents", json=world.body(), headers=headers).status_code == 401
+    # AS-31: the facade may propose, but only tools of an upstream server, never a connector's own tool
+    r = client.post("/v1/intents", json=world.body(), headers=world.auth("approval-mcp"))
+    assert r.status_code == 403 and r.json()["code"] == "permission_denied"
     assert count(owner) == 0
 
 
