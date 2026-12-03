@@ -1,5 +1,5 @@
 # M11.3/M11.4 live check on the dev stand: gxg-telegram-service (ext.* meta-tools, participants.collect) behind the
-# same pinned ContextForge v1.1.1. Overlay of the root compose.yaml, local development ONLY, synthetic data, no real
+# same pinned ContextForge (compose.yaml). Overlay of the root compose.yaml, local development ONLY, synthetic data, no real
 # Telegram account: the session file is empty, the containers have no route to Telegram, live reads answer
 # `temporarily_unavailable`. Run: stand/m11cf/run.sh (project gxg-m11cf). Secrets: stand/secrets/m11cf/ (git-ignored).
 services:

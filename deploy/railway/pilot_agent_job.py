@@ -5,7 +5,7 @@ the agent token leaves sealed (RSA-OAEP wrapped Fernet key, the public key is GX
 names are not secrets.
 
 GXG_JOB=setup  platform admin (PLATFORM_ADMIN_EMAIL / PLATFORM_ADMIN_PASSWORD, references to ContextForge's variables):
-               team, agent user and its API token (SEC-02: random password nobody keeps), gateways for the Telegram
+               team, agent user (created once) and a new API token (SEC-02: random password nobody keeps), gateways for the Telegram
                connector, the Approval MCP, the KB service and (pilot exception) the Apify MCP, one virtual server
                each with only the allowed tools. Prints
                `IDS <json>` and `SEALED <token>`.
@@ -118,24 +118,25 @@ class Api:
 
 
 def ensure_agent_user(api, users):
-    """Create the agent user or reset its password. ContextForge refuses some random passwords ("too many sequential
-    characters"): draw another one."""
+    """Create the agent user once. ContextForge refuses some random passwords ("too many sequential characters"): draw
+    another one. An existing user keeps its password: since v1.1.2 a password change revokes all of the user's API
+    tokens at once (PASSWORD_RESET_INVALIDATE_SESSIONS), so a re-run would cut the agent off before its new token is
+    delivered (GL-6)."""
+    if EMAIL in users:
+        return
     for attempt in range(1, 9):
         password = secrets.token_urlsafe(32)  # used once, not kept: nobody can log in as the agent (SEC-02)
         try:
-            if EMAIL not in users:
-                api(
-                    "POST",
-                    "/v1/auth/email/admin/users",
-                    {
-                        "email": EMAIL,
-                        "password": password,
-                        "full_name": f"agent:{TENANT}:{AGENT}",
-                        "password_change_required": False,
-                    },
-                )
-            else:
-                api("PATCH", f"/v1/auth/email/admin/users/{EMAIL}", {"password": password})
+            api(
+                "POST",
+                "/v1/auth/email/admin/users",
+                {
+                    "email": EMAIL,
+                    "password": password,
+                    "full_name": f"agent:{TENANT}:{AGENT}",
+                    "password_change_required": False,
+                },
+            )
             return
         except SystemExit as exc:
             if "Password" not in str(exc) or attempt == 8:
