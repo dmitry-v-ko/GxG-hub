@@ -302,3 +302,31 @@ def test_python_drop_when_the_image_has_no_setpriv(tmp_path: Path) -> None:
     done = subprocess.run(["sh", str(ENTRY), "true"], env=env, capture_output=True, text=True, check=False, timeout=30)
     assert done.returncode == 0, done.stderr
     assert f"python3 user=10001 script={ENTRY}" in log.read_text()
+
+
+def test_self_hosts_maps_the_public_name_to_the_private_address(tmp_path: Path) -> None:
+    """ContextForge's SSRF policy resolves the OAuth redirect URI (APP_DOMAIN/oauth/callback): the root phase maps the
+    tailnet name to the service's own Railway private address, which SSRF_ALLOWED_NETWORKS already allows."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "id").write_text('#!/bin/sh\n[ "$1" = "-u" ] && echo 0 || exit 0\n')
+    (bin_dir / "setpriv").write_text("#!/bin/sh\nexit 0\n")
+    (bin_dir / "getent").write_text(
+        '#!/bin/sh\n[ "$2" = contextforge.railway.internal ] && echo "fd12:1::7 STREAM x"\n'
+    )
+    for f in bin_dir.iterdir():
+        f.chmod(0o755)
+    hosts = tmp_path / "hosts"
+    hosts.write_text("127.0.0.1 localhost\n")
+    base = {
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "GXG_HOSTS_FILE": str(hosts),
+        "GXG_VOLUME_DIRS": str(tmp_path / "none"),
+    }
+    env = {**base, "GXG_SELF_HOSTS": "1", "APP_DOMAIN": "https://gxg-gateway.tail1.ts.net/",
+           "RAILWAY_PRIVATE_DOMAIN": "contextforge.railway.internal"}  # fmt: skip
+    done = subprocess.run(["sh", str(ENTRY), "true"], env=env, capture_output=True, text=True, check=False, timeout=30)
+    assert done.returncode == 0, done.stderr
+    assert hosts.read_text().splitlines()[-1] == "fd12:1::7 gxg-gateway.tail1.ts.net"
+    off = subprocess.run(["sh", str(ENTRY), "true"], env=base, capture_output=True, text=True, check=False, timeout=30)
+    assert off.returncode == 0 and len(hosts.read_text().splitlines()) == 2  # nothing without GXG_SELF_HOSTS
