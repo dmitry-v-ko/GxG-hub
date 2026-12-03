@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import os
 import re
 import struct
@@ -29,6 +30,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import IO
 
+import httpx
 import psycopg
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
@@ -192,6 +194,29 @@ def restore(file: Path, target: str, key: bytes, retention_days: int) -> dict[st
     return {"purged": purged, **{str(s): int(n) for s, n in rows}}
 
 
+def offsite(path: Path, url: str, bucket: str, key: str, client: httpx.Client | None = None) -> list[str]:
+    """A copy outside Railway (go-live GL-1): Supabase Storage, a bucket the publishable key may only add backups to
+    and see or delete only once they are older than 35 days (RET-04, storage RLS). The file is already encrypted to
+    the X25519 public key, so the bucket holds nothing readable. Returns the names of the expired copies it deleted."""
+    if not url.startswith("https://") or not bucket or not key:
+        raise BackupError("offsite: GXG_BACKUP_OFFSITE_URL (https), _BUCKET and _KEY are needed")
+    http = client or httpx.Client(base_url=f"{url.rstrip('/')}/storage/v1/object", headers={"apikey": key}, timeout=120)
+    data = path.read_bytes()  # shortcut: one request up to the bucket's 50 MB limit; resumable upload when dumps grow
+    r = http.post(f"/{bucket}/{path.name}", content=data, headers={"Content-Type": "application/octet-stream"})
+    if r.status_code != 200:
+        raise BackupError(f"offsite upload failed: HTTP {r.status_code}")
+    print(f"offsite: {path.name} md5={hashlib.md5(data, usedforsecurity=False).hexdigest()}")  # = the storage eTag
+    r = http.post(f"/list/{bucket}", json={"prefix": "", "limit": 1000})
+    if r.status_code != 200:
+        raise BackupError(f"offsite list failed: HTTP {r.status_code}")
+    expired = [o["name"] for o in r.json() if NAME.match(str(o.get("name", "")))]  # RLS lists only the expired ones
+    if expired:
+        r = http.request("DELETE", f"/{bucket}", json={"prefixes": expired})
+        if r.status_code != 200:
+            raise BackupError(f"offsite prune failed: HTTP {r.status_code}")
+    return expired
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -209,6 +234,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"backup: {path.name}")
             for p in prune(args.dir, now):
                 print(f"pruned: {p.name}")
+            if os.environ.get("GXG_BACKUP_OFFSITE_URL"):
+                env = os.environ
+                for name in offsite(path, env["GXG_BACKUP_OFFSITE_URL"], env.get("GXG_BACKUP_OFFSITE_BUCKET", ""),
+                                    env.get("GXG_BACKUP_OFFSITE_KEY", "")):  # fmt: skip
+                    print(f"offsite pruned: {name}")
         elif args.cmd == "prune":
             for p in prune(args.dir, now):
                 print(f"pruned: {p.name}")

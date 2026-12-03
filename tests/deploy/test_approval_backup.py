@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
+import json
 import struct
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import httpx
 import pytest
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -111,3 +114,49 @@ def test_check_fails_on_an_old_backup_and_passes_without(tmp_path: Path, capsys:
     (tmp_path / name(datetime.now(UTC) - timedelta(days=40))).write_bytes(b"x")
     assert ab.main(["check", "--dir", str(tmp_path)]) == 1
     assert "FAIL older than 35 days" in capsys.readouterr().err
+
+
+def fake_storage(listed: list[dict[str, str]], upload_status: int = 200) -> tuple[httpx.Client, list[httpx.Request]]:
+    seen: list[httpx.Request] = []
+
+    def handle(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        if req.method == "POST" and "/list/" in req.url.path:
+            return httpx.Response(200, json=listed)
+        if req.method == "POST":
+            return httpx.Response(upload_status, json={"Key": "x"})
+        return httpx.Response(200, json=[])
+
+    base = "https://p.supabase.co/storage/v1/object"
+    return httpx.Client(base_url=base, headers={"apikey": "pk"}, transport=httpx.MockTransport(handle)), seen
+
+
+def test_offsite_uploads_the_encrypted_file_and_deletes_only_expired_copies(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    dump = tmp_path / name(NOW)
+    dump.write_bytes(seal(b"dump"))
+    old = name(NOW - timedelta(days=40))
+    client, seen = fake_storage([{"name": old}, {"name": "junk.txt"}])
+    assert ab.offsite(dump, "https://p.supabase.co", "gxg-approval-backups", "pk", client) == [old]
+    upload, listing, delete = seen
+    assert (
+        upload.url.path == f"/storage/v1/object/gxg-approval-backups/{dump.name}"
+        and upload.content == dump.read_bytes()
+    )
+    assert upload.headers["apikey"] == "pk" and upload.headers["content-type"] == "application/octet-stream"
+    assert listing.url.path == "/storage/v1/object/list/gxg-approval-backups"
+    assert delete.method == "DELETE" and json.loads(delete.content) == {"prefixes": [old]}  # never junk, never fresh
+    assert hashlib.md5(dump.read_bytes(), usedforsecurity=False).hexdigest() in capsys.readouterr().out
+
+
+def test_offsite_failure_fails_the_backup_run(tmp_path: Path) -> None:
+    dump = tmp_path / name(NOW)
+    dump.write_bytes(b"x")
+    client, seen = fake_storage([], upload_status=400)
+    with pytest.raises(ab.BackupError, match="offsite upload failed: HTTP 400"):
+        ab.offsite(dump, "https://p.supabase.co", "b", "pk", client)
+    assert len(seen) == 1  # nothing is listed or deleted after a failed upload
+    for url, bucket, key in (("http://p.supabase.co", "b", "k"), ("https://p", "", "k"), ("https://p", "b", "")):
+        with pytest.raises(ab.BackupError, match="offsite:"):
+            ab.offsite(dump, url, bucket, key, client)
