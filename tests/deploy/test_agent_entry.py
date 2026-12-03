@@ -20,3 +20,9 @@ def test_the_agent_port_publishes_only_virtual_servers_health_and_the_oauth_call
 
 def test_the_whole_gateway_is_only_on_the_operator_port() -> None:
     assert [(p, path) for p, path, _ in ROUTES if path == "-"] == [("8443", "-")]
+
+
+def test_the_admin_ui_serves_operators_on_8443_only() -> None:
+    env = rd.load_spec()["services"]["contextforge"]["env"]
+    assert env["MCPGATEWAY_UI_ENABLED"] == "true"  # without it ContextForge serves /admin without /static (blank UI)
+    assert not [path for port, path, _ in ROUTES if port == "443" and path.startswith(("/admin", "/static"))]
