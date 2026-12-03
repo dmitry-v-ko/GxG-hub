@@ -89,7 +89,7 @@ services:
       PLATFORM_ADMIN_FULL_NAME: GxG Hub Operator
       EMAIL_AUTH_ENABLED: "true"
       AUTH_REQUIRED: "true"
-      MCPGATEWAY_UI_ENABLED: "false"
+      MCPGATEWAY_UI_ENABLED: "true"  # the admin UI on 8443 for operators (ADR-0003, AC-M14-10); 443 publishes neither /admin nor /static
       MCPGATEWAY_ADMIN_API_ENABLED: "true"
       IDENTITY_PROPAGATION_ENABLED: "false"  # ADR-0001
       ENABLE_HEADER_PASSTHROUGH: "false"
