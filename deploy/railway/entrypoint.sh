@@ -18,6 +18,26 @@ set -eu
 # GXG_RUN_AS: the user to become (default `gxg`; a numeric uid for an image whose user has no name, ContextForge: 10001).
 run_as="${GXG_RUN_AS:-gxg}"
 if [ "$(id -u)" = 0 ]; then
+  # GXG_SELF_HOSTS=1 (ContextForge): its own public name (the host of APP_DOMAIN, a tailnet name) resolves to its own
+  # Railway private address. The container has no tailnet DNS (userspace tailscale), and ContextForge's SSRF policy
+  # resolves the OAuth redirect URI (APP_DOMAIN/oauth/callback) and refuses an unresolvable or 100.64/10 address.
+  if [ "${GXG_SELF_HOSTS:-}" = 1 ] && [ -n "${APP_DOMAIN:-}" ] && [ -n "${RAILWAY_PRIVATE_DOMAIN:-}" ]; then
+    self_host=${APP_DOMAIN#*://}
+    self_host=${self_host%%/*}
+    self_host=${self_host%%:*}
+    if command -v getent >/dev/null 2>&1; then
+      self_addr=$(getent ahosts "$RAILWAY_PRIVATE_DOMAIN" 2>/dev/null | awk 'NR == 1 { print $1 }')
+    else # an image without getent: the same lookup with python
+      self_addr=$("$(command -v python3 || echo /app/.venv/bin/python)" -c 'import socket, sys
+print(socket.getaddrinfo(sys.argv[1], None)[0][4][0])' "$RAILWAY_PRIVATE_DOMAIN" 2>/dev/null)
+    fi
+    if [ -n "$self_addr" ]; then
+      printf '%s %s\n' "$self_addr" "$self_host" >>"${GXG_HOSTS_FILE:-/etc/hosts}"
+      echo "entrypoint: $self_host resolves to this service's private address"
+    else
+      echo "entrypoint: WARNING $RAILWAY_PRIVATE_DOMAIN did not resolve, $self_host stays unresolvable" >&2
+    fi
+  fi
   case "$run_as" in
     *[!0-9]*) groups="--init-groups"; known=$(id "$run_as" >/dev/null 2>&1 && echo yes || true) ;;
     *) groups="--clear-groups"; known=yes ;;
