@@ -11,8 +11,8 @@ SERVE = rd.load_spec()["services"]["contextforge"]["env"]["GXG_TS_SERVE"]
 ROUTES = [line.split() for line in SERVE.strip().splitlines()]
 
 
-def test_the_agent_port_publishes_only_virtual_servers_and_health() -> None:
-    assert sorted(path for port, path, _ in ROUTES if port == "443") == ["/health", "/servers"]
+def test_the_agent_port_publishes_only_virtual_servers_health_and_the_oauth_callback() -> None:
+    assert sorted(path for port, path, _ in ROUTES if port == "443") == ["/health", "/oauth/callback", "/servers"]
     for port, path, target in ROUTES:
         if port == "443":
             assert target == f"http://127.0.0.1:4444{path}", (path, target)
