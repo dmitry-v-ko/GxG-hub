@@ -193,6 +193,12 @@ services:
       PGSSLMODE: prefer  # the private network; postgres-ssl serves TLS with its own certificate
       HOME: /tmp  # libpq looks for ~/.postgresql (client certificate); the service user has no home
       GXG_BACKUP_PUBLIC_KEY: ${{backup-vault.GXG_BACKUP_PUBLIC_KEY}}
+      # A copy outside Railway (go-live GL-1, owner decision 2026-12-03): Supabase Storage of the project «GxG v2 (+Hermes)».
+      # GXG_BACKUP_OFFSITE_KEY (owner_env): the project's publishable key, public by design but kept out of the repo
+      # (secret scan); storage RLS lets it only add backups and see or delete expired ones.
+      GXG_BACKUP_OFFSITE_URL: https://yojcyedwlgbperliefkd.supabase.co
+      GXG_BACKUP_OFFSITE_BUCKET: gxg-approval-backups
+    owner_env: [GXG_BACKUP_OFFSITE_KEY]
     secrets:
       PGPASSWORD: {gen: "role_password:gxg_backup", as28: db_password}
   mcp:

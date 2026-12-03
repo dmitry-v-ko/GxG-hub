@@ -369,6 +369,8 @@ def test_approval_backup_cron_is_read_only_daily_and_keeps_its_secrets_to_itself
     assert {s["as28"] for s in svc["secrets"].values()} == {"db_password"}  # no key that opens the backups
     assert rd.AS28["backup_key"] == {"backup-vault"} and spec["services"]["backup-vault"]["kind"] == "vault"
     assert svc["env"]["GXG_BACKUP_PUBLIC_KEY"] == "${{backup-vault.GXG_BACKUP_PUBLIC_KEY}}"
+    assert svc["env"]["GXG_BACKUP_OFFSITE_URL"].startswith("https://")  # GL-1: a copy outside Railway
+    assert svc["owner_env"] == ["GXG_BACKUP_OFFSITE_KEY"]  # the publishable key, set in Railway, not in the repo
     assert not [p for p in rd.validate_spec(spec) if "approval-backup" in p]
     assert "check --dir" in svc["start"] and "backup --dir" in svc["start"]  # AC-M14-02 runs after every backup
     roles = (ROOT / "approval/deploy/roles.sql").read_text("utf-8")
