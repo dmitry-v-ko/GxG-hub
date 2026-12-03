@@ -68,7 +68,7 @@ LONG_COMMENT = (400, f"Комментарий длиннее {COMMENT_MAX} си�
 PREVIEW_UNAVAILABLE = "превью недоступно"
 NOT_FOUND_PAGE = (404, "Страница не найдена")  # the operator wizard for everybody else
 TG_NOT_CONFIGURED = (503, "Подключение Telegram не настроено (GXG_TELEGRAM_ADMIN_URL)")
-TG_SCOPE_MAX = 20  # chats of the connection (go-live 2026-12-03; the pilot had 3); equals SCOPE_MAX of gxg-telegram-service
+TG_SCOPE_MAX = 20  # = SCOPE_MAX of gxg-telegram-service (go-live 2026-12-03; the pilot had 3)
 BAD_PHONE = "Номер: международный формат, например +79001234567"
 BAD_CODE = "Код: только цифры, как в сообщении Telegram"
 NEED_2FA = "Введите пароль двухфакторной защиты"
