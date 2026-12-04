@@ -214,6 +214,8 @@ class World:
     policies: dict[str, Any] = field(default_factory=dict)
     demo_tenants: list[str] = field(default_factory=lambda: [ALPHA, BETA])
     webhooks: list[dict[str, Any]] = field(default_factory=list)  # platform.webhooks (AS-21, M10)
+    upstream: list[dict[str, Any]] = field(default_factory=list)  # `upstream_mcp` services (AS-32)
+    extra: dict[str, dict[str, list[Any]]] = field(default_factory=dict)  # tenant → more connections/grants
 
     def __post_init__(self) -> None:
         self.store = BundleStore(
@@ -250,7 +252,13 @@ class World:
                 entry["internal_url"] = f"https://{sid}.internal:8081"
                 entry["tools"] = tools
             out.append(entry)
-        return out
+        return out + self.upstream
+
+    def grants(self, tenant: str, agents: list[str], connection: str) -> dict[str, Any]:
+        doc = tenant_file(tenant, agents, connection)
+        for key, more in self.extra.get(tenant, {}).items():
+            doc[key] = doc[key] + more
+        return doc
 
     def reload(self, version: str = "b" * 40) -> None:
         doc = {
@@ -259,11 +267,11 @@ class World:
             "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "tenants": {
                 ALPHA: {
-                    "grants": tenant_file(ALPHA, [BOT, OTHER, SIGNALS, SHARED], "demo-main"),
+                    "grants": self.grants(ALPHA, [BOT, OTHER, SIGNALS, SHARED], "demo-main"),
                     "approval_policy": self.policies.get(ALPHA),
                 },
                 BETA: {
-                    "grants": tenant_file(BETA, [BETA_BOT, SHARED], "demo-b"),
+                    "grants": self.grants(BETA, [BETA_BOT, SHARED], "demo-b"),
                     "approval_policy": self.policies.get(BETA),
                 },
             },

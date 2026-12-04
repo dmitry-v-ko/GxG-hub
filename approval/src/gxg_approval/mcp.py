@@ -1,4 +1,5 @@
-"""`mcp` process (port 8091): tools `effects.status` and `effects.cancel` for agents, via ContextForge.
+"""`mcp` process (port 8091): tools `effects.status` and `effects.cancel` for agents, via ContextForge, and the
+`<domain>.<tool>.propose` facades of upstream MCP servers (EFF-35, AS-31) when a bundle is configured.
 
 Identity comes only from the trusted channel (SEC-03, `IdentityVerifier` of the kit), never from tool
 arguments. The process has no database access: it calls the `api` with its own service JWT (kind
@@ -8,23 +9,27 @@ is `not_found`, byte for byte like a missing one.
 
 from __future__ import annotations
 
+import os
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
 import httpx
 from fastmcp import FastMCP
 from fastmcp.server.dependencies import get_http_headers
-from fastmcp.tools.base import ToolResult  # fastmcp 4 (integration): was fastmcp.tools.tool
-from mcp.types import CallToolResult
+from fastmcp.tools.base import Tool, ToolResult  # fastmcp 4 (integration): was fastmcp.tools.tool
+from mcp.types import CallToolResult, ToolAnnotations
+from pydantic import PrivateAttr
 
 from gxg_connector_kit import svc_jwt
 from gxg_connector_kit.cf_identity import ContextForgeVerifier
 from gxg_connector_kit.errors import GxgError
+from gxg_connector_kit.grants import BundleStore, bundle_store_from_env
 from gxg_connector_kit.identity import IdentityVerifier
 from gxg_connector_kit.mcp import parse_keys
 
 from . import config as c
+from . import facade
 
 
 class ErrorResult(ToolResult):
@@ -47,19 +52,70 @@ def _result(doc: dict[str, Any], *, error: bool) -> ToolResult:
     return ErrorResult(structured_content=doc) if error else ToolResult(structured_content=doc)  # type: ignore[call-arg]
 
 
+class _Facade(Tool):
+    """A tool whose input schema comes from the bundle (the markup), not from a Python signature."""
+
+    _call: Callable[[str, dict[str, Any]], Awaitable[ToolResult]] = PrivateAttr()
+
+    async def run(self, arguments: dict[str, Any]) -> ToolResult:
+        return await self._call(self.name, arguments)
+
+
+def _add_facades(
+    server: FastMCP,
+    store: BundleStore,
+    identity: IdentityVerifier,
+    headers: Callable[[], Mapping[str, str]],
+    call: Callable[..., Awaitable[dict[str, Any]]],
+) -> None:
+    """EFF-35: one `<domain>.<tool>.propose` per `propose` tool in the `upstream_mcp` markup of the bundle."""
+
+    async def propose(name: str, arguments: dict[str, Any]) -> ToolResult:
+        """EFF-36: identity, markup, rights and card here; T1 (quotas, kill switch, policy) in the api."""
+        try:
+            who = identity.verify(headers(), tool=name, arguments=arguments)  # SEC-03, bound to this call
+            body = facade.intent_body(
+                store.current, store, name, tenant=who.tenant_id, principal=who.principal, arguments=arguments
+            )
+            doc = await call("POST", "/v1/intents", json=body)
+        except Refused as exc:
+            return _result(exc.doc, error=True)
+        except GxgError as exc:
+            return _result(exc.to_dict(), error=True)
+        except httpx.HTTPError:
+            return _result(GxgError("temporarily_unavailable", "approval service is unavailable").to_dict(), error=True)
+        return _result(doc, error=False)
+
+    # shortcut: facades are read from the bundle at start; new markup needs a restart (a call re-reads the bundle,
+    # so removed markup or a revoked right takes effect at once). Upgrade: re-register on bundle reload.
+    for name, (sid, version) in facade.tools(store.current).items():
+        tool = store.current.platform[sid].tools[(name, version)]
+        entry = _Facade(
+            name=name,
+            description=f"Propose {tool['upstream_tool']} of {sid}: a person or the tenant policy approves it, "
+            "then the Hub runs it once. Returns the intent; follow it with effects.status.",
+            parameters=facade.input_schema(tool),
+            annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False),
+        )
+        entry._call = propose
+        server.add_tool(entry)
+
+
 def create_server(
     api: httpx.AsyncClient,
     token: Callable[[], str],
     identity: IdentityVerifier,
     headers: Callable[[], Mapping[str, str]] = lambda: get_http_headers(include_all=True),
+    store: BundleStore | None = None,
 ) -> FastMCP:
-    """`api`: client with base_url of the `api` process; `token()`: a fresh service JWT for it."""
+    """`api`: client with base_url of the `api` process; `token()`: a fresh service JWT for it; `store`: the bundle
+    whose `upstream_mcp` markup gives the facades (none: only effects.status/cancel)."""
     server = FastMCP("gxg-approval")
 
     async def call(method: str, path: str, **kw: Any) -> dict[str, Any]:
         r = await api.request(method, path, headers={"Authorization": f"Bearer {token()}"}, **kw)
         doc = dict(r.json())
-        if r.status_code != 200:
+        if r.status_code not in (200, 201):  # 201: a new intent (T1)
             raise Refused(doc)
         return doc
 
@@ -85,6 +141,9 @@ def create_server(
         except httpx.HTTPError:
             return _result(GxgError("temporarily_unavailable", "approval service is unavailable").to_dict(), error=True)
         return _result(doc, error=False)
+
+    if store is not None:
+        _add_facades(server, store, identity, headers, call)
 
     @server.tool(
         name="effects.status",
@@ -118,4 +177,8 @@ def from_env(
     verifier = ContextForgeVerifier(service_id, parse_keys(c.env("GXG_IDENTITY_KEYS"), "GXG_IDENTITY_KEYS"))
     api = httpx.AsyncClient(base_url=c.env("GXG_API_URL"), transport=transport)
     token = lambda: svc_jwt.sign(key, iss=service_id, aud=audience)  # noqa: E731
-    return create_server(api, token, verifier) if headers is None else create_server(api, token, verifier, headers)
+    # EFF-35: with a bundle (GXG_BUNDLE_DIR, GXG_BUNDLE_KEYS, GXG_BUNDLE_STATE_FILE) the upstream facades appear
+    store = bundle_store_from_env(os.environ) if os.environ.get("GXG_BUNDLE_DIR") else None
+    if headers is None:
+        return create_server(api, token, verifier, store=store)
+    return create_server(api, token, verifier, headers, store)

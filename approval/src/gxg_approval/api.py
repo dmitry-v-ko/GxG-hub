@@ -130,12 +130,12 @@ def create_app(deps: Deps) -> FastAPI:  # noqa: PLR0915 (route table)
         log.exception("unhandled error", exc_info=exc)
         return _error(GxgError("internal_error", "internal error"))
 
-    def caller(request: Request, kind: str) -> Service:
-        """AS-06: service JWT of an issuer of `kind` (the endpoint's allowlist)."""
+    def caller(request: Request, *kinds: str) -> Service:
+        """AS-06: service JWT of an issuer of one of `kinds` (the endpoint's allowlist)."""
         scheme, _, token = request.headers.get("authorization", "").partition(" ")
         if scheme.lower() != "bearer" or not token:
             raise GxgError("unauthenticated", "token rejected")
-        issuers = [s.id for s in deps.store.registry().values() if s.kind == kind]
+        issuers = [s.id for s in deps.store.registry().values() if s.kind in kinds]
         return verifier.verify(token, allowed_issuers=issuers)
 
     async def body(request: Request, schema: Callable[[Any], bool]) -> Any:
@@ -154,7 +154,7 @@ def create_app(deps: Deps) -> FastAPI:  # noqa: PLR0915 (route table)
         responses=_responses(201, 200, 400, 401, 403, 409, 423, 429),
     )
     async def create_intent(request: Request) -> Response:
-        connector = caller(request, "connector")
+        connector = caller(request, "connector", "approval_mcp")  # AS-31: the facade of upstream servers
         doc = await body(request, lambda _d: True)  # validated against intent-create by intents.propose
 
         def run() -> intents.Created:
