@@ -3,7 +3,8 @@
 // seeing each other as before. Hub nodes are tagged and get only what the rules below give them.
 {
 	"tagOwners": {
-		"tag:gateway":        ["autogroup:admin"], // ContextForge: MCP on 443, admin UI on 8443
+		"tag:gateway":        ["autogroup:admin"], // ContextForge: MCP on 443 (no operator port since GL-6)
+		"tag:gateway-ui":     ["autogroup:admin"], // ContextForge web UI (GL-6), operators only
 		"tag:approval-ui":    ["autogroup:admin"], // Approval Web UI
 		"tag:approval-admin": ["autogroup:admin"], // Approval `admin` (kill switch, passkey invites)
 		"tag:agent":          ["autogroup:admin"], // agents calling the MCP gateway
@@ -18,8 +19,8 @@
 		{"action": "accept", "src": ["autogroup:member"], "dst": ["autogroup:member:*"]},
 		// agents and operators: the MCP gateway
 		{"action": "accept", "src": ["tag:agent", "autogroup:owner", "autogroup:admin"], "dst": ["tag:gateway:443"]},
-		// operators only: the ContextForge admin UI (AC-M14-10)
-		{"action": "accept", "src": ["autogroup:owner", "autogroup:admin"], "dst": ["tag:gateway:8443"]},
+		// operators only: the ContextForge web UI (GL-6, AC-M14-10); the built-in admin UI on 8443 is off
+		{"action": "accept", "src": ["autogroup:owner", "autogroup:admin"], "dst": ["tag:gateway-ui:443"]},
 		// approvers and operators: the Approval Web UI
 		{"action": "accept", "src": ["autogroup:owner", "autogroup:admin"], "dst": ["tag:approval-ui:443"]},
 		// operators only: Approval admin
@@ -40,11 +41,12 @@
 	"tests": [
 		{"src": "tag:mastra", "accept": ["tag:gateway:443"]},
 		{"src": "tag:mastra", "accept": ["hermes-mac:9595", "hermes-mac:9596"]},
-		{"src": "tag:mastra", "deny": ["tag:gateway:8443", "tag:approval-ui:443", "tag:approval-admin:443"]},
+		{"src": "tag:mastra", "deny": ["tag:gateway:8443", "tag:gateway-ui:443", "tag:approval-ui:443", "tag:approval-admin:443"]},
 		{"src": "tag:agent", "accept": ["tag:gateway:443"]},
-		{"src": "tag:agent", "deny": ["tag:gateway:8443", "tag:approval-ui:443", "tag:approval-admin:443"]},
+		{"src": "tag:agent", "deny": ["tag:gateway:8443", "tag:gateway-ui:443", "tag:approval-ui:443", "tag:approval-admin:443"]},
 
-		{"src": "tag:gateway",        "deny": ["tag:approval-ui:443", "tag:approval-admin:443", "tag:agent:443"]},
+		{"src": "tag:gateway-ui",     "deny": ["tag:gateway:443", "tag:gateway:8443", "tag:approval-ui:443", "tag:approval-admin:443", "tag:agent:443"]},
+		{"src": "tag:gateway",        "deny": ["tag:gateway-ui:443", "tag:approval-ui:443", "tag:approval-admin:443", "tag:agent:443"]},
 		{"src": "tag:approval-ui",    "deny": ["tag:gateway:443", "tag:gateway:8443", "tag:approval-admin:443"]},
 		{"src": "tag:approval-admin", "deny": ["tag:gateway:443", "tag:gateway:8443", "tag:approval-ui:443"]},
 	],

@@ -36,8 +36,9 @@
 - С устройства вне tailnet и с узла `tag:agent` к `tag:approval-ui:443`, `tag:approval-admin:443`: `curl -m 5 https://gxg-approval-ui.<tailnet>.ts.net/` — таймаут, не ответ.
 - С устройства approver'а к `tag:gateway`: таймаут на 443 и 8443.
 
-**AC-M14-10** (админка ContextForge только у операторов)
+**AC-M14-10** (админка ContextForge только у операторов; с GL-6 это web UI на `tag:gateway-ui`)
 - С узла `tag:agent`: `curl -si https://gxg-gateway.<tailnet>.ts.net/admin` и admin API → `404`; `curl -m 5 https://gxg-gateway.<tailnet>.ts.net:8443/` → соединение не устанавливается.
-- С устройства из `group:operators`: `https://gxg-gateway.<tailnet>.ts.net:8443/` открывается.
+- С узла `tag:agent`: `curl -m 5 https://gxg-gateway-ui.<tailnet>.ts.net/` → соединение не устанавливается.
+- С устройства из `group:operators`: `https://gxg-gateway-ui.<tailnet>.ts.net/` открывается, вход по email и паролю ContextForge; `:8443` на `gxg-gateway` не отвечает.
 
 Полный список приёмки M14 — [implementation-plan-v1](../implementation-plan-v1.md).

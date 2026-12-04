@@ -18,11 +18,13 @@ def test_the_agent_port_publishes_only_virtual_servers_health_and_the_oauth_call
             assert target == f"http://127.0.0.1:4444{path}", (path, target)
 
 
-def test_the_whole_gateway_is_only_on_the_operator_port() -> None:
-    assert [(p, path) for p, path, _ in ROUTES if path == "-"] == [("8443", "-")]
+def test_the_gateway_has_no_operator_port() -> None:
+    """GL-6: operators use gateway-ui over the private network; the tailnet publishes only the agent port."""
+    assert {p for p, _, _ in ROUTES} == {"443"}
+    assert not [path for _, path, _ in ROUTES if path == "-"]
 
 
-def test_the_admin_ui_serves_operators_on_8443_only() -> None:
+def test_the_built_in_admin_ui_is_off() -> None:
     env = rd.load_spec()["services"]["contextforge"]["env"]
-    assert env["MCPGATEWAY_UI_ENABLED"] == "true"  # without it ContextForge serves /admin without /static (blank UI)
+    assert env["MCPGATEWAY_UI_ENABLED"] == "false"
     assert not [path for port, path, _ in ROUTES if port == "443" and path.startswith(("/admin", "/static"))]

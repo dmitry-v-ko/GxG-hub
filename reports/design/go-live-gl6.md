@@ -54,7 +54,7 @@
   - persistence нет: рестарт разлогинивает операторов, и это приемлемо;
   - только private networking.
 - **ACL:** `group:operators` → `tag:gateway-ui:443`, больше ничего. В тестах есть deny для агентов, Signals, approver'ов и для исходящих с самого узла. Это расширение сети: CI-гейт `grants-widening` ждёт метку `widening-approved` от владельца.
-- **Старый Admin UI.** `MCPGATEWAY_UI_ENABLED=true` и порт 8443 остаются на переходный период. Когда оператор подтвердит, что web UI покрывает его работу, отдельный PR до 2027-01-20 выключит UI и удалит правило 8443. `MCPGATEWAY_ADMIN_API_ENABLED=true` остаётся: на нём работает BFF.
+- **Старый Admin UI.** Выключен по решению владельца 2026-12-04, отдельным PR после #37: `MCPGATEWAY_UI_ENABLED=false`, порт 8443 и его правило ACL удалены. `MCPGATEWAY_ADMIN_API_ENABLED=true` остаётся: на нём работает BFF.
 
 ## Выкатка (оркестратор, после слияния)
 
