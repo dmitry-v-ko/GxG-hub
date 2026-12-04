@@ -136,6 +136,43 @@ services:
     config: {GXG_IDENTITY_KEYS: "ed25519_identity_keys:GXG_SECRET__ADAPTER_KEY:pilot-adapter-1"}
     internal_urls: [DATABASE_URL]
 
+  # ContextForge web UI (GL-6, reports/design/go-live-gl6.md): replaces the built-in admin UI (end of support 2027-01-27).
+  # Entry: tag:gateway-ui, operators only (ADR-0003). The BFF listens on loopback; `tailscale serve` terminates TLS.
+  # It logs the operator in to the gateway over the private network and keeps the gateway JWT in Redis; the browser
+  # gets only an opaque cookie. No healthcheck: Railway cannot reach a loopback listener (as `ui`).
+  gateway-ui:
+    kind: app
+    source: {dockerfile: deploy/railway/contextforge-web-ui.Dockerfile}
+    port: 3001
+    volume: /var/lib/gxg  # only for the tailscale node state
+    env:
+      GXG_REQUIRE: PUBLIC_ORIGIN TS_AUTHKEY
+      GXG_TS_STATE: /var/lib/gxg/tailscale
+      GXG_SELFCHECK_PATHS: /healthz
+      NODE_ENV: production
+      HOST: 127.0.0.1
+      PORT: "3001"
+      CONTEXTFORGE_URL: http://${{contextforge.RAILWAY_PRIVATE_DOMAIN}}:4444
+      COOKIE_SECURE: "true"  # with PUBLIC_ORIGIN; the BFF refuses in-memory sessions in this mode, hence Redis
+      TRUST_PROXY: "false"
+      TS_HOSTNAME: gxg-gateway-ui
+      TS_TAGS: tag:gateway-ui
+      GXG_TS_SERVE: "443 - http://127.0.0.1:3001"
+    owner_env: [PUBLIC_ORIGIN]  # https://gxg-gateway-ui.<tailnet>.ts.net
+    secrets:
+      REDIS_URL: {gen: "tpl:redis://default:${{gateway-ui-redis.REDIS_PASSWORD}}@${{gateway-ui-redis.RAILWAY_PRIVATE_DOMAIN}}:6379/0"}
+      TS_AUTHKEY: {gen: owner}  # tagged (tag:gateway-ui), pre-authorized key; the owner sets it in Railway
+    internal_urls: [CONTEXTFORGE_URL, REDIS_URL]
+  # Sessions of gateway-ui (session id -> gateway JWT, TTL 24 h). Private network only, password, no persistence:
+  # a restart logs the operators out.
+  gateway-ui-redis:
+    kind: app
+    image: redis:8.8.4-alpine@sha256:1273af45b299d2b8b60d0e400d90aa6c2c5b1794f01d6a7ca60ff3ba6e65efb5
+    start: /bin/sh -c 'exec redis-server --requirepass "$REDIS_PASSWORD" --save "" --appendonly no'
+    port: 6379
+    secrets:
+      REDIS_PASSWORD: {gen: random:24}
+
   # ---------------------------------------------------------------- Approval Service
   migrate:  # job: schema migrations as gxg_owner (AS-27); re-run on every release
     kind: job

@@ -108,7 +108,8 @@
 ## Версия ContextForge
 
 - **SEC-22.** Используется только релиз, закреплённый по digest, без известных незакрытых уязвимостей. Перед закреплением и каждым обновлением проверяются security advisories IBM (в частности, [CVE-2026-110279](https://www.ibm.com/support/pages/node/7296490)) и прогоняются тесты этапа B. Prerelease-образы запрещены.
-- Закреплённая версия (спайк M4, 2026-11-20): `ghcr.io/ibm/mcp-context-forge:v1.1.1@sha256:16c7a8985c1a3528ba49fcab32951e06c9a41a171fc5c41d24b085283c4556a5`. Advisories на эту дату — в [ADR-0001](../adr/0001-identity-propagation.md). Для production версия одобряется после этапа B (M5).
+- Закреплённая версия (GL-6, 2026-12-03): `ghcr.io/ibm/mcp-context-forge:v1.1.2@sha256:63eaf2348f4008ba5427dd2e52da7321dcfb4f89b97ddbfef111deb8f6e41ef2` (релиз 2026-11-25, последний на дату закрепления). Оценка обновления и что изменилось для Hub — [go-live-gl6](../../reports/design/go-live-gl6.md); тесты этапа B — job `m5-stand` в CI. Предыдущая: `v1.1.1@sha256:16c7a8985c1a3528ba49fcab32951e06c9a41a171fc5c41d24b085283c4556a5` (спайк M4, 2026-11-20, advisories на ту дату — в [ADR-0001](../adr/0001-identity-propagation.md)).
+- Web UI ContextForge (замена встроенной админки, её поддержка заканчивается 2027-01-27): `ghcr.io/contextforge-org/contextforge-web-ui:0.3.2@sha256:1710facdd8394c26dda1e726d3d4898e178c0ae8305ed3623233718139ad31b1` — первый релиз под API v1.1.2. Обновляется вместе со шлюзом, по тем же правилам.
 
 ## Ссылки
 

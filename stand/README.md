@@ -6,7 +6,7 @@
 
 | Сервис | Образ | Сети | Порт наружу |
 | --- | --- | --- | --- |
-| `contextforge` | `ghcr.io/ibm/mcp-context-forge:v1.1.1@sha256:16c7a898…56a5` (SEC-22) | `edge`, `db`, `connectors` (10.250.0.2) | `127.0.0.1:4444` |
+| `contextforge` | `ghcr.io/ibm/mcp-context-forge:v1.1.2@sha256:63eaf234…1ef2` (SEC-22) | `edge`, `db`, `connectors` (10.250.0.2) | `127.0.0.1:4444` |
 | `postgres` | `postgres:18@sha256:eb63372c…e1a` | `db` (internal) | нет |
 | `demo` | `connectors/demo/Dockerfile` с `KEEP_TEST_CONTROLS=1` | `connectors` (internal, 10.250.0.10) | нет |
 | `telegram` (M11, ADR-0004) | `connectors/telegram/Dockerfile` (production-образ) | `connectors` (internal, 10.250.0.9), `tg-archive` (internal) | нет |

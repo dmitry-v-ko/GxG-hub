@@ -5,6 +5,7 @@
 	// Only tailnet admins may put a tag on a node (SEC-27: tagged, pre-authorized keys).
 	"tagOwners": {
 		"tag:gateway":        ["autogroup:admin"], // ContextForge: MCP on 443, admin UI on 8443
+		"tag:gateway-ui":     ["autogroup:admin"], // ContextForge web UI (GL-6), replaces the admin UI on 8443
 		"tag:approval-ui":    ["autogroup:admin"], // Approval Web UI
 		"tag:approval-admin": ["autogroup:admin"], // Approval `admin` (kill switch, passkey invites)
 		"tag:agent":          ["autogroup:admin"], // agents calling the MCP gateway
@@ -24,6 +25,8 @@
 		{"action": "accept", "src": ["tag:agent", "group:operators"], "dst": ["tag:gateway:443"]},
 		// ContextForge admin UI: its own `tailscale serve`, operators only.
 		{"action": "accept", "src": ["group:operators"], "dst": ["tag:gateway:8443"]},
+		// ContextForge web UI (GL-6): operators only. It reaches the gateway over Railway's private network, not the tailnet.
+		{"action": "accept", "src": ["group:operators"], "dst": ["tag:gateway-ui:443"]},
 		// Approval Web UI.
 		{"action": "accept", "src": ["group:approvers", "group:operators"], "dst": ["tag:approval-ui:443"]},
 		// Approval admin.
@@ -41,17 +44,19 @@
 		{"src": "tag:gateway", "deny": ["tag:mastra:443"]},
 		// --- allowed
 		{"src": "tag:agent",        "accept": ["tag:gateway:443"]},
-		{"src": "group:operators",  "accept": ["tag:gateway:443", "tag:gateway:8443", "tag:approval-ui:443", "tag:approval-admin:443"]},
+		{"src": "group:operators",  "accept": ["tag:gateway:443", "tag:gateway:8443", "tag:gateway-ui:443", "tag:approval-ui:443", "tag:approval-admin:443"]},
 		{"src": "group:approvers",  "accept": ["tag:approval-ui:443"]},
 
 		// --- denied: agent reaches only the MCP port
-		{"src": "tag:agent",        "deny": ["tag:gateway:8443", "tag:approval-ui:443", "tag:approval-admin:443"]},
-		// approver: no gateway (either port), no approval admin
-		{"src": "group:approvers",  "deny": ["tag:gateway:443", "tag:gateway:8443", "tag:approval-admin:443"]},
+		{"src": "tag:agent",        "deny": ["tag:gateway:8443", "tag:gateway-ui:443", "tag:approval-ui:443", "tag:approval-admin:443"]},
+		{"src": "tag:mastra",       "deny": ["tag:gateway-ui:443"]},
+		// approver: no gateway (either port), no web UI, no approval admin
+		{"src": "group:approvers",  "deny": ["tag:gateway:443", "tag:gateway:8443", "tag:gateway-ui:443", "tag:approval-admin:443"]},
 		// operators: no other ports of the entry nodes
-		{"src": "group:operators",  "deny": ["tag:gateway:80", "tag:approval-ui:8443", "tag:approval-admin:80"]},
+		{"src": "group:operators",  "deny": ["tag:gateway:80", "tag:gateway-ui:80", "tag:gateway-ui:3001", "tag:approval-ui:8443", "tag:approval-admin:80"]},
 		// Hub nodes do not initiate connections to each other or to people's devices
-		{"src": "tag:gateway",        "deny": ["tag:approval-ui:443", "tag:approval-admin:443", "tag:agent:443"]},
+		{"src": "tag:gateway",        "deny": ["tag:gateway-ui:443", "tag:approval-ui:443", "tag:approval-admin:443", "tag:agent:443"]},
+		{"src": "tag:gateway-ui",     "deny": ["tag:gateway:443", "tag:gateway:8443", "tag:approval-ui:443", "tag:approval-admin:443", "tag:agent:443"]},
 		{"src": "tag:approval-ui",    "deny": ["tag:gateway:443", "tag:gateway:8443", "tag:approval-admin:443"]},
 		{"src": "tag:approval-admin", "deny": ["tag:gateway:443", "tag:gateway:8443", "tag:approval-ui:443"]},
 	],

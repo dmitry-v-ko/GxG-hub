@@ -16,7 +16,7 @@ assert _spec and _spec.loader
 acl = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(acl)
 
-TAGS = {"tag:gateway", "tag:approval-ui", "tag:approval-admin"}
+TAGS = {"tag:gateway", "tag:gateway-ui", "tag:approval-ui", "tag:approval-admin"}
 
 
 def policy() -> dict[str, Any]:
@@ -27,7 +27,7 @@ def test_committed_policy_ok() -> None:
     assert acl.check(policy(), acl.used_tags(ROOT / "deploy/railway/services.yaml")) == []
 
 
-def test_services_tags_are_the_three_entry_tags() -> None:
+def test_services_tags_are_the_four_entry_tags() -> None:
     assert acl.used_tags(ROOT / "deploy/railway/services.yaml") == TAGS
 
 
@@ -64,3 +64,10 @@ def test_broken_policy_fails(fn: Any, needle: str) -> None:
 def test_wrong_test_expectation_fails() -> None:
     errs = mutate(lambda p: p["tests"].append({"src": "tag:agent", "accept": ["tag:gateway:8443"]}))
     assert any("no rule allows it" in e for e in errs)
+
+
+def test_gateway_ui_is_for_operators_only() -> None:
+    """GL-6: the web UI node accepts only operators on 443; agents, Signals and approvers never reach it."""
+    allowed = acl.pairs(policy()["acls"])
+    assert {s for s, d in allowed if d.startswith("tag:gateway-ui:")} == {"group:operators"}
+    assert {d for s, d in allowed if d.startswith("tag:gateway-ui:")} == {"tag:gateway-ui:443"}
