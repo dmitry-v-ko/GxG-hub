@@ -183,3 +183,20 @@ tools:
     input_schema_sha256: "<sha256 канонической inputSchema>"
     preview: { title: "Письмо из Gmail", fields: { to: "Кому", subject: "Тема", body: "Текст" } }
 ```
+
+## Служебный API настройки
+
+> **Проект, не принято** (2026-12-02, [оценка и вопросы](../../reports/design/connector-setup-ui.md)). До решения владельца действует как есть: мастер Telegram в Hub (`/operator/telegram`).
+
+**MCC-13 — шаги настройки описывает коннектор (`gxg-connector-setup/v1`).**
+- Коннектор, которому нужна настройка человеком (вход в аккаунт провайдера, выбор scope), MUST описывать её сам через служебный API, а не через код в Hub. Hub рисует шаги на общей странице (AS-36) и не знает их смысла.
+- Методы на служебном порту, только private network: `GET /internal/v1/setup` → текущий шаг (Setup-view); `POST /internal/v1/setup/{step}` с `{action, values, rev}` → следующий шаг или Setup-error. Каждый запрос — service JWT (`iss=approval-ui`, `aud=<id коннектора>`, AS-06) и `X-GxG-Operator`. Без валидного JWT — 401.
+- Setup-view: `contract`, `title`, `status` (`needs_input` | `working` | `done` | `blocked`, `text`), `step` (`id`, `rev`, `title`, `text`, `progress`, `fields`, 1–4 `actions`, по желанию `output` — блок только для показа, например YAML), `summary` (≤ 10 пар для показа).
+- Типы полей — только `text`, `secret`, `select`, `multiselect`, `confirm`. Варианты выбора — не больше 200 за ответ; поиск — параметры `q` и `field` в `GET`, фильтрует коннектор; уже выбранные варианты возвращаются всегда.
+- Состояние шагов хранит коннектор. Устаревший `rev` — 409 `stale_step`.
+- Setup-error: `{code, message ≤ 200, field?}`, коды из словаря MCC-05 плюс `stale_step`.
+- Окончательные проверки ввода (формат, смысл, пределы scope) делает коннектор; проверки Hub — только удобство.
+- Значения полей `secret` коннектор MUST NOT возвращать ни в каком ответе и MUST NOT логировать. Остальные введённые значения редактируются в логах по SEC-18.
+- Коннектор пишет аудит каждого шага с `X-GxG-Operator`, без значений полей (MCC-08).
+- Ответы проходят схему `schemas/connector-setup.schema.json` (contract-тест в CI коннектора).
+- Для upstream-сервера (MCC-12) служебного API нет: шаги разметки MAY отдавать встроенный провайдер Hub в том же формате. Результат разметки — черновик `gxg-manifest.yaml` для PR, а не запись: смена разметки — расширение прав (GR-28).
