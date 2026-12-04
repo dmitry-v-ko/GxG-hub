@@ -23,7 +23,7 @@
 3. Шаги 3–5 таблицы выше. Повторный запуск скрипта печатает, чего владельцу ещё не хватает.
 4. Дождаться `approval-db`, запустить `db-init` (redeploy): роли и пароли по AS-27. Затем `python scripts/deploy/railway_deploy.py --finalize` удаляет `db-init` вместе с его переменными (в нём лежат пароли всех ролей).
 5. Redeploy `migrate`, затем `api`, `decider`, `executor`, `sweeper`, `ui`, `admin`, `notifier`, `mcp`, `telegram`, `contextforge`.
-6. Bootstrap ContextForge с устройства оператора (порт `:8443`): team, агенты, токены, gateways `telegram-<tenant>` → `http://telegram.railway.internal:8080/mcp` и `approval-<tenant>` → `http://mcp.railway.internal:8091/mcp` (audience `approval-mcp` в `connectors` плагина), virtual servers. После этого записать `tenants` и `connectors` в `deploy/railway/contextforge/plugins.yaml`, правила агентов — в `deploy/railway/contextforge/unified_pdp.rules.json` и запустить `railway_deploy.py`: он перепишет `GXG_CONFIG__PLUGINS_YAML` / `GXG_CONFIG__UNIFIED_PDP_RULES` и сделает redeploy `contextforge` (правка в Railway будет перезаписана, `--verify` её покажет как FAIL). Новые tools по умолчанию запрещены.
+6. Bootstrap ContextForge с устройства оператора (web UI `https://gxg-gateway-ui.<tailnet>.ts.net`, GL-6): team, агенты, токены, gateways `telegram-<tenant>` → `http://telegram.railway.internal:8080/mcp` и `approval-<tenant>` → `http://mcp.railway.internal:8091/mcp` (audience `approval-mcp` в `connectors` плагина), virtual servers. После этого записать `tenants` и `connectors` в `deploy/railway/contextforge/plugins.yaml`, правила агентов — в `deploy/railway/contextforge/unified_pdp.rules.json` и запустить `railway_deploy.py`: он перепишет `GXG_CONFIG__PLUGINS_YAML` / `GXG_CONFIG__UNIFIED_PDP_RULES` и сделает redeploy `contextforge` (правка в Railway будет перезаписана, `--verify` её покажет как FAIL). Новые tools по умолчанию запрещены.
 7. Шаги 6–9 таблицы (Telegram, passkey, чаты и grants, Signals).
 
 ## Проверки после развёртывания
@@ -33,7 +33,7 @@
 | AC-M14-11 | `python scripts/deploy/railway_deploy.py --verify`: у сервисов нет домена Railway, custom domain и TCP Proxy; внутренние URL — `*.railway.internal`; секретные переменные каждого сервиса равны заявленному набору (AS-28); `db-init` удалён; нет shared-переменных. Код возврата 0 |
 | AC-M14-04, порт-скан | с хоста вне tailnet: `nmap -Pn -p- --open <узел>.<tailnet>.ts.net` и `curl -m 5 https://<узел>.<tailnet>.ts.net/health` дают 0 открытых портов и таймаут. Публичных адресов у проекта нет, `--verify` это подтверждает |
 | Funnel | в контейнерах `contextforge`, `ui` и `admin`: `tailscale --socket=/dev/shm/tailscale/tailscaled.sock funnel status` — пусто (`No serve config`). Контейнер не стартует, если Funnel включён |
-| AC-M14-10 | с узла `tag:agent`: `GET https://gxg-gateway.<tailnet>.ts.net/admin` → 404, `:8443` не отвечает; с устройства `group:operators` админка на `:8443` открывается |
+| AC-M14-10 | с узла `tag:agent`: `GET https://gxg-gateway.<tailnet>.ts.net/admin` → 404, `:8443` не отвечает, `gxg-gateway-ui` недоступен; с устройства `group:operators` открывается web UI `https://gxg-gateway-ui.<tailnet>.ts.net` |
 | AC-M14-09 | запрос из tailnet без токена и с поддельным `Tailscale-User-Login` → 401/403 |
 
 Ошибка скрипта «Railway API …» без подробностей — это ответ API; токен и заголовки не печатаются.
