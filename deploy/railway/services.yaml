@@ -158,6 +158,7 @@ services:
       TS_HOSTNAME: gxg-gateway-ui
       TS_TAGS: tag:gateway-ui
       GXG_TS_SERVE: "443 - http://127.0.0.1:3001"
+      TS_DEBUG_MTU: "1240"
     owner_env: [PUBLIC_ORIGIN]  # https://gxg-gateway-ui.<tailnet>.ts.net
     secrets:
       REDIS_URL: {gen: "tpl:redis://default:${{gateway-ui-redis.REDIS_PASSWORD}}@${{gateway-ui-redis.RAILWAY_PRIVATE_DOMAIN}}:6379/0"}
