@@ -153,6 +153,8 @@ if [ -n "${TS_HOSTNAME:-}" ]; then
     $TS up --auth-key="file:$TSDIR/authkey" $up_flags >/dev/null
   fi
   rm -f "$TSDIR/authkey"
+  # The volume retains Serve and Funnel config too: replace it so removed routes cannot survive a redeploy.
+  $TS serve reset >/dev/null
   printf '%s\n' "$GXG_TS_SERVE" | while read -r port path target; do
     [ -n "$port" ] || continue
     if [ "$path" = "-" ]; then

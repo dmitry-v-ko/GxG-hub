@@ -37,12 +37,13 @@ GL="${GITLEAKS:-$(install_gitleaks)}"
 COMMON=(--no-banner --no-color --redact --ignore-gitleaks-allow -v --exit-code 1 --gitleaks-ignore-path "$IGNORE")
 ZERO=0000000000000000000000000000000000000000
 # The file-name rule of .gitleaks-strict.toml, for empty files: gitleaks skips them (owner decision 2026-11-21, AC-M0.1-02).
-NAMES='(?i)(?:^|/)(?!(?-i)\.env\.example$)(?:[^/]*\.(?:pem|key|p12|pfx)|\.env[^/]*|id_(?:rsa|dsa|ecdsa|ed25519))$'
+NAMES='(^|/)([^/]*\.(pem|key|p12|pfx)|\.env[^/]*|id_(rsa|dsa|ecdsa|ed25519))$'
 
 names() {
   local bad
-  # grep exit 1 (no match) passes; 2 (error, e.g. no -P) fails closed.
-  bad="$("$@" | { grep -zP "$NAMES" || [ $? -eq 1 ]; } | tr '\0' '\n' | sort -u)" || return 2
+  # Keep .env.example case-sensitive; BSD and GNU grep both support -zE. Exit 1 passes; errors fail closed.
+  bad="$("$@" | { grep -ziE "$NAMES" || [ $? -eq 1 ]; } |
+    { grep -zvE '(^|/)\.env\.example$' || [ $? -eq 1 ]; } | tr '\0' '\n' | sort -u)" || return 2
   [ -z "$bad" ] || { sed 's/^/gitleaks.sh: secret file name: /' <<<"$bad" >&2; return 1; }
 }
 

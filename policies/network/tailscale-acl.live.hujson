@@ -39,6 +39,8 @@
 	],
 
 	"tests": [
+		{"src": "autogroup:owner", "accept": ["tag:gateway-ui:443"], "deny": ["tag:gateway:8443"]},
+		{"src": "autogroup:admin", "accept": ["tag:gateway-ui:443"], "deny": ["tag:gateway:8443"]},
 		{"src": "tag:mastra", "accept": ["tag:gateway:443"]},
 		{"src": "tag:mastra", "accept": ["hermes-mac:9595", "hermes-mac:9596"]},
 		{"src": "tag:mastra", "deny": ["tag:gateway:8443", "tag:gateway-ui:443", "tag:approval-ui:443", "tag:approval-admin:443"]},

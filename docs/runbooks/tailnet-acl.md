@@ -42,3 +42,5 @@
 - С устройства из `group:operators`: `https://gxg-gateway-ui.<tailnet>.ts.net/` открывается, вход по email и паролю ContextForge; `:8443` на `gxg-gateway` не отвечает.
 
 Полный список приёмки M14 — [implementation-plan-v1](../implementation-plan-v1.md).
+
+CI `grants-widening` requires a fresh `widening-approved` label on the current head for any `policies/network/*.hujson` change (including narrowing and tests): carrying an older label is not yet supported for network policies.
