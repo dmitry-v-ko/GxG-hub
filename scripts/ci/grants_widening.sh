@@ -28,6 +28,25 @@ uv run --locked --project "$gate" gxg-policy diff "$tmp/base/policies" "$tmp/hea
   --json "$tmp/diff.json" --md "$tmp/diff.md"
 uv run --locked --project "$gate" python "$gate/scripts/ci/gate_diff.py" \
   --repo . --base "$base" --head "$head" --json "$tmp/gate-findings.json"
+# gxg-policy does not parse HuJSON: require approval for every network policy change, including deletions.
+# shortcut: these findings need a fresh label on each head; move into gate_diff.py when adding label carry support.
+if ! git diff --quiet "$base" "$head" -- 'policies/network/*.hujson'; then
+  uv run --locked --project "$gate" python -c '
+import json, subprocess, sys
+from pathlib import Path
+report, base, head = sys.argv[1:]
+items = subprocess.check_output([
+    "git", "diff", "--raw", "--no-abbrev", "--no-renames", "-z", base, head,
+    "--", "policies/network/*.hujson",
+]).decode("utf-8").split("\0")[:-1]
+path = Path(report)
+findings = json.loads(path.read_text())
+for metadata, name in zip(items[::2], items[1::2], strict=True):
+    findings.append({"tenant": None, "kind": "gate", "rule": "network.policy", "path": name,
+                     "detail": "network policy changed (" + metadata.split()[3] + ")"})
+path.write_text(json.dumps(findings) + "\n")
+' "$tmp/gate-findings.json" "$base" "$head"
+fi
 check=(uv run --locked --project "$gate" python "$gate/scripts/ci/widening_gate.py"
   --report "$tmp/diff.json" --markdown "$tmp/diff.md" --gate-findings "$tmp/gate-findings.json")
 if [ "$EVENT" != "pull_request" ]; then

@@ -19,10 +19,23 @@ SERVE = "443 /servers http://127.0.0.1:4444/servers\n443 /health http://127.0.0.
 def stubs(tmp_path: Path, *, funnel: str = "No serve config") -> Path:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
-    (bin_dir / "tailscaled").write_text(f'#!/bin/sh\necho "tailscaled $*" >>{tmp_path}/calls\n')
+    (tmp_path / "tailscaled-ready").unlink(missing_ok=True)
+    (bin_dir / "tailscaled").write_text(
+        f'#!/bin/sh\necho "tailscaled $*" >>{tmp_path}/calls\ntouch {tmp_path}/tailscaled-ready\n'
+    )
     (bin_dir / "tailscale").write_text(
         f"""#!/bin/sh
 echo "tailscale $*" >>{tmp_path}/calls
+case "$*" in
+  *" version") [ -e {tmp_path}/tailscaled-ready ] || exit 1;;
+  *" serve reset")
+    [ ! -e {tmp_path}/reset-fails ] || exit 1
+    : >{tmp_path}/serve-config
+    rm -f {tmp_path}/saved-funnel
+    ;;
+  *" serve --bg "*) echo "$*" >>{tmp_path}/serve-config;;
+  *" funnel status"*) [ ! -e {tmp_path}/saved-funnel ] || {{ echo "Funnel on"; exit 0; }};;
+esac
 case "$*" in *"funnel status"*) echo "{funnel}";; esac
 case "$*" in *"status --json"*) echo '{{"MagicDNSSuffix": "tail1.ts.net", "CertDomains": ["h.tail1.ts.net"], "Peer": {{"k": {{"DNSName": "other.tail1.ts.net."}}}}, "Self": {{"HostName": "h", "DNSName": "h-2.tail1.ts.net."}}}}';; esac
 case "$*" in "--socket="*" up "*) case "$*" in *--auth-key*) ;; *) [ -e {tmp_path}/up-needs-key ] && exit 1;; esac;; esac
@@ -255,6 +268,38 @@ def test_a_forgotten_node_falls_back_to_the_key(tmp_path: Path) -> None:
     done = run_entry(tmp_path, state_env(tmp_path), "true")
     assert done.returncode == 0, done.stderr
     assert (tmp_path / "key-seen").read_text() == AUTHKEY  # the control plane lost the node: login with the key
+
+
+@pytest.mark.parametrize("reset_fails", [False, True], ids=["AC-1-saved-routes-cleared", "AC-2-reset-fails-closed"])
+def test_redeploy_replaces_saved_serve_and_funnel_config(tmp_path: Path, reset_fails: bool) -> None:
+    state_dir = tmp_path / "vol/tailscale"
+    state_dir.mkdir(parents=True)
+    (state_dir / "tailscaled.state").write_text("node")
+    config = tmp_path / "serve-config"
+    old_route = "serve --bg --https=8443 http://127.0.0.1:4444\n"
+    config.write_text(old_route)
+    (tmp_path / "saved-funnel").touch()
+    if reset_fails:
+        (tmp_path / "reset-fails").touch()
+    env = state_env(tmp_path)
+    env["GXG_TS_SERVE"] = "443 /servers http://127.0.0.1:4444/servers\n443 /health http://127.0.0.1:4444/health"
+    done = run_entry(tmp_path, env, "echo started")
+    calls = (tmp_path / "calls").read_text()
+    assert "--auth-key" not in calls  # exercise have_state, not a fresh node
+    assert calls.count(" serve reset") == 1
+    if reset_fails:
+        assert done.returncode != 0 and "started" not in done.stdout
+        assert " serve --bg " not in calls
+        assert config.read_text() == old_route
+    else:
+        assert done.returncode == 0 and "started" in done.stdout, done.stderr
+        assert calls.index(" serve reset") < calls.index(" serve --bg ")
+        assert "8443" not in config.read_text()
+        assert len(config.read_text().splitlines()) == 2
+        assert "--https=443 --set-path=/servers http://127.0.0.1:4444/servers" in config.read_text()
+        assert "--https=443 --set-path=/health http://127.0.0.1:4444/health" in config.read_text()
+        assert not (tmp_path / "saved-funnel").exists()
+        assert " funnel status" in calls
 
 
 def test_without_a_state_directory_the_state_stays_in_memory(tmp_path: Path) -> None:

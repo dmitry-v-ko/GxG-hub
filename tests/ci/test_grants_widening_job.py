@@ -265,3 +265,19 @@ def test_manifest_weakening_is_widening(repo: Path, tmp_path: Path) -> None:
     assert r.returncode == 1, r.stdout + r.stderr
     report = json.loads((runner / "diff.json").read_text())
     assert report == json.loads((MANIFESTS / "expected.json").read_text())
+
+
+def test_ac_4_live_gateway_ui_accept_needs_widening_approval(repo: Path, tmp_path: Path) -> None:
+    path = "policies/network/tailscale-acl.live.hujson"
+    head = (ROOT / path).read_text()
+    added = '\t\t{"action": "accept", "src": ["autogroup:owner", "autogroup:admin"], "dst": ["tag:gateway-ui:443"]},\n'
+    assert added in head
+    commit_files(repo, {path: head.replace(added, "")}, "live ACL before web UI")
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    commit_files(repo, {path: head}, "allow operators to web UI")
+    runner = tmp_path / "runner-acl"
+    result = job(repo, "push", "refs/heads/claude/x", runner=runner)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "1 widening change(s) outside a pull request" in result.stdout
+    findings = json.loads((runner / "gate-findings.json").read_text())
+    assert [(f["rule"], f["path"]) for f in findings] == [("network.policy", path)]
