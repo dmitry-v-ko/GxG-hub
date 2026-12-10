@@ -7,7 +7,7 @@
 
 | Интерфейс | На чём | Судьба |
 | --- | --- | --- |
-| Встроенная админка ContextForge (порт 8443 шлюза) | Python-шаблоны ContextForge | Выключена 2026-12-04, поддержка кончается 2027-01-27 |
+| Встроенная админка ContextForge (порт 8443 шлюза) | Python-шаблоны ContextForge | **В коде `main` выключена:** решение владельца 2026-12-04, PR #39 слит 2026-12-08. **В пилоте ещё включена:** ветка выкатки `claude/m13-deploy` стоит на `2d5f78de` (PR #37, 2026-12-04), там `MCPGATEWAY_UI_ENABLED: "true"`. По данным на 2026-12-08 порт 8443 отвечал. Владелец придержал выкатку до исправления contextforge-web-ui#283. Поддержка кончается 2027-01-27 |
 | `gateway-ui` (`contextforge-web-ui` 0.3.2, чужой проект, Apache-2.0) | React 19, Vite, Tailwind 4, **shadcn/ui** (Radix, Lucide, Recharts), BFF на Fastify | Остаётся для настроек шлюза: серверы, инструменты, токены. Ждём исправление OAuth-cookie (contextforge-web-ui#283, открыт) |
 | Approval UI (`approval/ui`, сервис `ui`, тоже слушает 8443 на loopback) | Python, FastAPI, Jinja2, свой CSS, без SPA; OIDC, CSRF, строгий CSP, WebAuthn | Работает: согласования, история, passkey, мастер Telegram для оператора |
 
