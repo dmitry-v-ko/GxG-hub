@@ -23,6 +23,7 @@
 | [Управление доступами (`hub-admin`)](hub-admin-v1.md) | Как оператор меняет доступы из Claude или Codex без UI: три tools, сужение сразу, расширение с кнопкой в боте |
 | [Conformance Matrix](conformance-matrix-v1.md) | Какие тесты должны пройти, прежде чем что-то включать |
 | [Roadmap](roadmap-v1.md) | Этапы, PoC, критерии GO/NO-GO, порядок миграции |
+| [Mastra v2 decomposition decision](../decisions/2026-12-10-mastra-v2-decomposition.md) | Owner decisions of 2026-12-10: module targets, hosts, extraction order and cutover gates |
 
 ## Приоритет при противоречиях
 
