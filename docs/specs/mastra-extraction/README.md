@@ -112,10 +112,13 @@ is read as superseded on this point by the two decision records.
 
 ## Owner questions shared by steps 2 and 3
 
-- **Q-1. Backup destination for P-2.** Advised: an S3-compatible bucket at a
+Pending owner decision: until answered, the specs proceed on the advised
+defaults below.
+
+- **Q-1 (pending owner decision). Backup destination for P-2.** Advised: an S3-compatible bucket at a
   provider other than the VDS host, used through `restic`. It is cheap, works
   with the file-storage backup, and survives loss of the host account.
-- **Q-2. One module Postgres as a new `modules-db` stack (P-1).** Advised: yes,
+- **Q-2 (pending owner decision). One module Postgres as a new `modules-db` stack (P-1).** Advised: yes,
   a new stack, rather than growing `hub-pilot/telegram-db` (which belongs to
   the Hub pilot stack and its own backup route). The Telegram service's own
   tables move there in step 2 in the same window as the archive, so Telegram

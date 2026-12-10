@@ -58,10 +58,15 @@ table and records the result; the default classification:
 | Analysis (frozen) | `evaluation_attempts`, `evaluation_scan_cursors`, `scored_signals`, `scoring_workflow*`, `semantic_retrieval_*`, `action_candidates`, `action_candidate_attempts`, `outcomes`, `feedback_events`, `tenant_workflow*` | Not migrated; frozen read-only in Supabase and included in the pre-cutover dump; step 4 decides their future |
 | Legacy `public.signal_*`, `raw_signal*`, `search_profile*` | — | Untouched (already retired paths); step 9 |
 
-Artifact bytes: after migration M5 they live in the `signal` volume of the old
-`gxg-hub` stack (or the `SIGNAL_ARTIFACT_S3_*` bucket if still configured;
-**VERIFY** which in the inventory). Target: the Signals stack's own volume on
-the VDS, included in P-2 backup.
+Artifact bytes: the running Signals code uses the `SIGNAL_ARTIFACT_S3_*`
+bucket, whose credentials migration M5 preserves unchanged. The old Railway
+`signal` volume is **not** on the VDS: the home-base runbook (M5 preparation
+table) keeps it unattached and unchanged on Railway, unused by the running hub,
+and any export of it needs a separate owner yes. Target: the Signals stack's
+own volume on the VDS, included in P-2 backup; objects are copied from the
+bucket. The Railway volume is out of step 3 unless the inventory finds rows in
+`source_artifacts` that point to it; then its export is a separate owner-gated
+action before the data cutover.
 
 **Out.** Analyst role, shared board, hypotheses (step 4). Admin page switch
 (step 6). Any Hub change except the grants and registration below.
@@ -83,10 +88,34 @@ the VDS, included in P-2 backup.
   + read facade) in a compose stack `/srv/signals` on `hermes-eu-01`;
   `mem_limit` from §5.1; no public port; webhook and facade reachable only on
   the tailnet/internal network through ContextForge or the Telegram service.
-- **Scheduling:** Mastra workflow scheduler used as a library inside the
-  container, driven by the existing `manage-automation` configuration rows.
-  A schedule row carries `owner = 'signals-service'`; the old runtime runs only
-  rows with `owner = 'mastra-v2'`. This column is the CUTOVER switch (§5).
+- **Scheduling.** Today collection schedules are not `signal_v12` rows: they
+  are Mastra workflow schedules (`WorkflowSchedule`: `id`, `workflowId =
+  'signal-source-collection-v12'`, `resourceId = 'signal-source:<sourceId>'`,
+  `cron`, `timezone`, `status`, `inputData {workspaceId, sourceId}`,
+  `metadata`) stored in the old runtime's Mastra `PostgresStore`
+  (`MASTRA_DB_URL`, `mastra/src/mastra/index.ts`) and managed by
+  `ManageSignalAutomation` (`application/manage-automation.ts`), which already
+  has `pause`/`resume`. The new module uses the Mastra scheduler as a library
+  with **its own** Mastra storage: a `PostgresStore` on `modules-db`, schema
+  `signals_mastra`, owned by the Signals roles. It never connects to the old
+  `MASTRA_DB_URL`, so the two runtimes cannot share a schedule record.
+  Schedules are moved by a tool, not by the data migration:
+  `scripts/move_schedules.ts`.
+  - `export` (runs against the old runtime through `ManageSignalAutomation`
+    reads, read-only): writes a reviewed JSON file with one entry per
+    collection schedule — `sourceId`, `workspaceId`, `cron`, `timezone`,
+    old `status` — and nothing else (no metadata values, no run ids).
+  - `import --paused`: creates each schedule in the new store through the new
+    module's `ManageSignalAutomation` with the same `cron`/`timezone`/
+    `inputData`, status `paused`. Idempotent: an existing schedule for the same
+    `resourceId` is compared, not duplicated.
+  - Cutover pairs one old `pause` with one new `resume` per source, old first
+    (§5.2 step 5). Only schedules whose old status was `active` are resumed.
+  The never-both rule is enforced in two places: the cutover tool refuses to
+  resume a new schedule while the old one for the same source is not
+  `paused` (it reads the old store), and the new module's collect worker takes
+  the existing per-source lease (`work_leases`) so an overlapping run is
+  rejected even if both fire.
 - **Database:** `modules-db`, schema `signals`; roles `signals_owner`
   (migrations only) and `signals_app` (runtime, DML on `signals` only, no
   access to other schemas). Migrations are the carried `signal_v12` DDL for the
@@ -111,8 +140,18 @@ the VDS, included in P-2 backup.
   the step 6 contribution contract once it exists; until step 6 the old admin
   Signals pages show the frozen Supabase data read-only with a "moved" notice.
 - **Personal data:** `erase-personal-data` carries over unchanged; erasure
-  requests after cutover run against `signals`; the frozen Supabase copy is
-  covered by the same erasure job until it is dropped (step 9).
+  requests after cutover run against `signals` and, in the same job, against
+  the frozen Supabase copy until it is dropped (step 9). **Credential owner:**
+  the Signals module holds one dedicated Supabase login role
+  `signals_legacy_eraser`, created by the owner from a reviewed SQL file in the
+  new repository, with only the privileges the existing erasure code needs on
+  the `signal_v12` tables that the classification (AC-3-02) marks as holding
+  personal data (`person_pii`, `person_pii_erasures` and any other marked
+  table) and nothing else. Its DSN is `SIGNALS_LEGACY_ERASE_DSN` in the
+  Signals stack env file on the VDS and in the owner's secret manager; no other
+  service holds it. It is revoked by the owner when the frozen tables are
+  dropped. The old runtime's service-role key is not used for erasure after
+  cutover.
 
 **Tool to build:** `gxg-signals-service/scripts/migrate_from_signal_v12.ts` —
 copies the collection tables from a frozen Supabase `signal_v12` into
@@ -126,8 +165,16 @@ content in output.
 
 | Principal | Visible tools | Grants | Not granted |
 | --- | --- | --- | --- |
-| `agent:<tenant>:signals-service` (new) | `telegram.messages.collect`, `telegram.participants.collect`, `telegram.chats.list` | `collect` on exactly the chats the old Signals principal holds today; `ext:read:pii` only where the old principal has it | `*.propose`, `*.execute`, KB, any write |
+| `agent:<tenant>:signals-service` (new) | `telegram.messages.collect`, `telegram.participants.collect`, `telegram.chats.list` | `collect` on exactly the chats the old Signals principal holds today; `ext:read:pii` see below | `*.propose`, `*.execute`, KB, any write |
 | ContextForge registration of the module | `signals.items.search`, `signals.items.get` | No consumer grants in step 3 (step 4 adds the analyst) | — |
+
+**PII group is widening.** Granting `ext:read:pii` (GR-25) to the new principal
+is a widening of access even where the old principal holds it, because the
+principal is new. It needs the owner's approval per chat through the widening
+path of [`docs/setup/widening-approval.md`](../../setup/widening-approval.md)
+(the bot approval button of [`hub-admin`](../hub-admin-v1.md)), recorded in the
+step evidence. Until approved, the new principal collects without PII fields
+(`phone`, `photo_refs` absent), and the cutover proceeds without them.
 
 The Telegram service's `TELEGRAM_SIGNALS_PRINCIPALS` and webhook target switch
 from the old Signals principal to the new one at cutover, with a new webhook
@@ -158,20 +205,25 @@ Steps 1–3 are reversible; 4 is IRREVERSIBLE (data); 5 is the CUTOVER.
    `migrate_from_signal_v12.ts` into a scratch `signals`; run one manual collect
    per active Source against it (Hub reads are side-effect free); then rehearse
    `--reverse`. Record counts.
-3. **Freeze old.** Set every schedule row to `owner = 'none'`; wait for running
-   leases to finish (`work_leases` empty); stop the old Signals workers and the
-   old scoring/action/feedback workers (Q-3-1). Verify no writes to
-   `signal_v12` for 30 minutes.
+3. **Freeze old.** Run `move_schedules.ts export` and `import --paused`
+   (new schedules exist, all paused). Pause every old collection schedule
+   through `ManageSignalAutomation.pause`; wait for running leases to finish
+   (`work_leases` empty); stop the old Signals workers and the old
+   scoring/action/feedback workers (Q-3-1, pending owner decision). Verify no
+   writes to `signal_v12` for 30 minutes.
 4. **Back up and migrate** (owner yes: "migrate Signals data to the VDS").
    Supabase dump of `signal_v12` (all tables, including the frozen analysis
    ones) copied off-server and listed from another machine; artifact volume
    snapshot off-server. Run the migration; reconcile counts (AC-3-07). Move
    the artifact volume to the Signals stack.
 5. **CUTOVER — schedules** (owner yes: "switch Signals schedules to the new
-   module"). Set schedule rows to `owner = 'signals-service'`; switch the
-   Telegram webhook target and principal. Old and new schedules are never both
-   active: the owner column has one value per row, and the old runtime build
-   refuses to run rows it does not own.
+   module"). Run `move_schedules.ts cutover`: for each source whose old status
+   was `active`, confirm the old schedule is `paused`, then `resume` the new
+   one. Switch the Telegram webhook target and principal. Then trigger one
+   manual collect per active Source through the new module and confirm it
+   writes (AC-3-17). Old and new schedules are never both active: the old ones
+   stay paused, the tool refuses to resume a new schedule whose old one is not
+   paused, and the per-source lease rejects an overlapping run.
 6. **Observe 7 days**: the new module collects through Hub; old Signals code
    receives no work. Then remove the old principal's grants; the old code is
    deleted only at step 8/9.
@@ -180,8 +232,8 @@ Steps 1–3 are reversible; 4 is IRREVERSIBLE (data); 5 is the CUTOVER.
 
 | Point | Rollback | New writes |
 | --- | --- | --- |
-| After 1–3 | Set schedule rows back to `owner = 'mastra-v2'`, restart old workers | None diverged |
-| After 4–5 | Stop the new stack; run `migrate_from_signal_v12.ts --reverse --since <cutover_ts>`; switch webhook target and principal back; set owners to `mastra-v2`; start old workers | Rows collected by the new module are carried back by `--reverse`; duplicates are prevented by the existing dedupe keys; artifacts copied back from the Signals volume |
+| After 1–3 | Resume the old schedules that were `active` (from the export file), restart old workers; new schedules stay paused | None diverged |
+| After 4–5 | Pause all new schedules (`move_schedules.ts rollback`), stop the new stack; run `migrate_from_signal_v12.ts --reverse --since <cutover_ts>`; switch webhook target and principal back; resume the old schedules that were `active`; start old workers | Rows collected by the new module are carried back by `--reverse`; duplicates are prevented by the existing dedupe keys; artifacts copied back from the Signals volume |
 
 Changing a URL or flag back alone is not a data rollback; the `--reverse` run
 is mandatory after step 4 and is rehearsed in step 2.
@@ -192,7 +244,8 @@ is mandatory after step 4 and is rehearsed in step 2.
 | --- | --- |
 | Hub or Telegram service unavailable | Collect run fails retryably; cursor not advanced; next schedule resumes (no data loss) |
 | Webhook lost | Hint only; the next scheduled collect picks the data up by cursor |
-| Both schedulers active | Prevented by single `owner` column; old runtime check; AC-3-05 |
+| Both schedulers active | Separate Mastra stores; cutover tool resumes a new schedule only after its old one is paused; per-source lease; AC-3-05 |
+| New store has no schedules after cutover | `import --paused` count must equal the export count before step 5; AC-3-17 proves runs after cutover |
 | Migration mismatch | Abort before cutover; old remains frozen and can be restarted (point 1–3 rollback) |
 | Memory pressure | Container caps; OOM of `signals` restarts the container only; alert to owner |
 | Backup night fails twice | P-2 rule blocks cutover; after cutover, owner alerted, collection continues |
@@ -216,7 +269,7 @@ is mandatory after step 4 and is rehearsed in step 2.
 | AC-3-02 | The table classification and the active Source inventory are recorded, each table and Source with its class and target | Review |
 | AC-3-03 | Collect for a Telegram Source calls only Hub tools through `GxgHubToolClient` and writes `source_inbox_items` with the same dedupe keys as the old module for the same fixture input | Unit/integration (fake MCP, temporary PostgreSQL 16) |
 | AC-3-04 | A valid `telegram.message.created` hint triggers one Hub collect; invalid signature, stale time or tenant mismatch are rejected; a repeated `event_id` is acknowledged and ignored | Integration |
-| AC-3-05 | A schedule row runs only in the runtime named by its `owner`; the old runtime build refuses rows owned by `signals-service` | Unit (both repositories) |
+| AC-3-05 | `move_schedules.ts`: export lists exactly the collection schedules of the old store; `import --paused` creates the same `cron`/`timezone`/`inputData` in the new store, paused, and is idempotent; `cutover` refuses to resume a new schedule whose old schedule is not `paused`; the new module never opens the old `MASTRA_DB_URL`; a second overlapping collect for the same source is rejected by the lease | Unit/integration (two temporary Mastra stores on PostgreSQL 16) |
 | AC-3-06 | `migrate_from_signal_v12.ts` dry run prints counts only (planted PII string absent); the real run preserves ids and timestamps; `--reverse --since` returns post-cutover rows without duplicates | Unit (temporary PostgreSQL 16) + rehearsal on restored dump |
 | AC-3-07 | After migration, each migrated table's row count in `signals` equals the frozen source count; recorded per table | Script report, reviewed |
 | AC-3-08 | Before migration, an off-server dump of all of `signal_v12` and an artifact snapshot exist, `pg_restore --list` succeeds, and the snapshot is listed from another machine | Manual, recorded |
@@ -226,18 +279,23 @@ is mandatory after step 4 and is rehearsed in step 2.
 | AC-3-12 | For 7 days after cutover, every active Source collects through Hub with the new principal (Hub audit), and the old Signals workers process zero runs | Production evidence |
 | AC-3-13 | Nightly P-2 backup covers `signals` and the artifact volume, and one restore drill matches counts | Production evidence |
 | AC-3-14 | The reverse rollback is rehearsed once end to end on a restored copy before the real cutover | Rehearsal, recorded |
-| AC-3-15 | G-0, G-3a–G-3c evidence and each owner yes (data migration, schedule cutover, old token revocation) are recorded with dates | Review |
+| AC-3-15 | G-0, G-3a–G-3c evidence and each owner yes (data migration, schedule cutover, old token revocation, each `ext:read:pii` widening) are recorded with dates | Review |
+| AC-3-16 | After cutover, an erasure request for a test person present in both stores removes the PII from `signals` and from the frozen `signal_v12` tables marked as personal; `signals_legacy_eraser` cannot read or write any other Supabase table or schema; no service other than Signals has `SIGNALS_LEGACY_ERASE_DSN` | Integration (temporary PostgreSQL 16 with both schemas) + production check by name |
+| AC-3-17 | After cutover, with every old collection schedule `paused`, each previously active Source has at least one run started by its new schedule within one cadence period, which writes or deduplicates `source_inbox_items` in `signals`; the old store shows no new run for these schedules | Production evidence |
 
 ## 10. Owner questions
 
-- **Q-3-1. Scoring and actions pause between step 3 and step 4.** Moving
+Pending owner decision: until answered, the spec proceeds on the advised
+defaults below.
+
+- **Q-3-1 (pending owner decision). Scoring and actions pause between step 3 and step 4.** Moving
   collection out leaves the old scoring, ActionCandidate and feedback workers
   without input; under the 2026-12-09 decision they are not carried into the
   module. Advised: stop them at step 3 cutover and keep their tables frozen for
   the step 4 analyst; MVP-1 hypotheses come from the analyst, not from old
   scoring. The alternative, keeping old scoring alive on new data, needs a
   cross-database bridge that is thrown away at step 4.
-- **Q-3-2. Non-Telegram providers.** If an active Source uses Apify or the paid
+- **Q-3-2 (pending owner decision). Non-Telegram providers.** If an active Source uses Apify or the paid
   provider, step 3 keeps their direct driver inside the module. Advised: accept
   for step 3 (read-only, no effects, credential owned by the module) and add a
   Hub connector only when a second module needs that provider. The completion

@@ -159,7 +159,10 @@ abandoned.
 
 ## 9. Owner questions
 
-- **Q-1-1. Published-only answers.** `gxg-kb-service` returns only published,
+Pending owner decision: until answered, the spec proceeds on the advised
+default below.
+
+- **Q-1-1 (pending owner decision). Published-only answers.** `gxg-kb-service` returns only published,
   non-archived, `public`-flagged documents; the old path also returned drafts.
   Advised: accept published-only (drafts were never meant as company truth);
   if a needed document is missing, publish it in the KB.

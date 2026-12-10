@@ -50,9 +50,14 @@ cutover):
 tools `telegram.messages.search`, `telegram.thread.read`,
 `telegram.messages.collect`, `telegram.participants.collect`,
 `telegram.chats.list`, `telegram.ext.*`; `telegram.message.propose` stays
-disabled). Its data moves to `modules-db`: schemas `telegram_service` and
-`telegram_archive`, roles as in its `db/service_role.sql` and
-`db/reader_role.sql`.
+disabled). Its data moves to `modules-db`: schemas `telegram_service`,
+`telegram_archive` and `capability_hub` (the service's own Connection registry,
+`db/00_capability_hub_connections.sql`; `db/service_role.sql` grants the
+service role `SELECT (id, metadata, enabled)` and `UPDATE` on
+`capability_hub.connections`), roles as in its `db/service_role.sql` and
+`db/reader_role.sql`. In `modules-db` the `capability_hub` schema is owned by
+the Telegram module; **VERIFY** before the move that no other module uses that
+schema name (renaming it is out of scope).
 
 **Out.** The operator Telegram **bot** channel (bot token, not a user session;
 row 7 disposition stays open). The Approval notify bot. Enabling
@@ -97,15 +102,30 @@ never from the phone's device list (the two Pyrofork sessions can look alike).
    - Embedding columns copied as-is when present.
    - `--dry-run` prints per-chat counts only (source, target before, would
      insert, conflicts), no text, no peer ids.
-2. `gxg-telegram-service/scripts/legacy_session_logout.py` — opens the given
-   old session file with Pyrofork, checks the account id equals the expected
-   id from the operator's argument, calls `auth.logOut`, prints `ok` or an error
-   code only. Refuses if the file is the service's own session directory.
-3. Mastra keep-alive change: flag `MASTRA_TELEGRAM_LEGACY=on|off` (default
+2. **Legacy session inventory.** The old runtime holds more than one Telegram
+   account (home-base `gxg-hub/CONNECTORS.md`: all configured primary,
+   fallback, pool and folder accounts). The first build task lists every
+   Mastra-held authorization, by name only, from: session files in
+   `/srv/gxg-hub/data/telegram-sessions` (`TG_SESSION_*`, `TG_FALLBACK_*`) and
+   session strings in env (`HUB_TELEGRAM_ACCOUNT_*`,
+   `HUB_TELEGRAM_*_SESSION_JSON`) of every service of the old `gxg-hub` stack.
+   Each entry records: account label, storage kind (file or env string), env
+   name or file name, and whether `gxg-telegram-service` serves that account.
+   Accounts the service does not serve (for example pool accounts, Q-2-1) are
+   logged out too; moving one of them to the service is a fresh login in the
+   service, never a copy of the old session.
+3. `gxg-telegram-service/scripts/legacy_session_logout.py` — takes one
+   inventory entry: a session file path, or the name of an env variable read
+   from a 0600 env file (the value is never printed or passed on the command
+   line). Opens it with Pyrofork, checks the account id equals the expected id
+   given by the operator, calls `auth.logOut`, prints `ok` or an error code
+   only. Refuses any path inside the service's own session directory and any
+   session string equal to one the service holds.
+4. Mastra keep-alive change: flag `MASTRA_TELEGRAM_LEGACY=on|off` (default
    `on`). `off` disables the archive-sync workflow schedule, the legacy Source
    drivers, the enrichment workflow and the admin routes listed above, and
    makes any remaining call fail closed with `telegram_legacy_disabled`.
-4. Grants PR in Hub: the Signals principal gets `collect` on each chat moved
+5. Grants PR in Hub: the Signals principal gets `collect` on each chat moved
    from a folder into the Connection scope; nothing else changes.
 
 ## 4. Hub registration and grants
@@ -120,7 +140,11 @@ inventory gets its own principal and a spec amendment before cutover.
 
 ## 5. Cutover
 
-Order is fixed. Steps 1–4 are reversible; 5 is the CUTOVER; 6 is IRREVERSIBLE.
+Order is fixed. Steps 1–3 are reversible. Step 4 is **IRREVERSIBLE** (archive
+data move, decision record step 2): it cannot be undone by a flag; the
+carry-back in §6 restores service operation on the old database but the merge
+into the target is kept. Step 5 is the **CUTOVER**; step 6 is **IRREVERSIBLE**
+(destruction).
 
 1. **Prepare.** Deploy the Mastra keep-alive build with `MASTRA_TELEGRAM_LEGACY=on`.
    Merge the grants PR. Run `migrate_legacy_archive.py --dry-run` against a
@@ -135,18 +159,32 @@ Order is fixed. Steps 1–4 are reversible; 5 is the CUTOVER; 6 is IRREVERSIBLE.
    tables"). Stop `gxg-telegram-service`. Take: Supabase dump of
    `telegram_archive` and the two cursor tables; dump of `hub-pilot/telegram-db`;
    both copied off-server (P-2 destination) and listed from another machine.
-   Restore `telegram-db` dumps into `modules-db`, run
+   Restore `telegram-db` dumps (schemas `telegram_service`,
+   `telegram_archive`, `capability_hub` and the role globals) into
+   `modules-db`, run
    `migrate_legacy_archive.py`, reconcile counts (AC-2-07). Repoint
    `TELEGRAM_ARCHIVE_DSN` and `TELEGRAM_SERVICE_DSN` to `modules-db`; start the
    service; check `/readyz` and one `telegram.messages.search` per Connection.
    Keep `hub-pilot/telegram-db` stopped with its volume intact.
-5. **CUTOVER — log out the old session** (owner yes: "log out the legacy
-   Telegram session of account X"). Copy the old `telegram-sessions` volume
-   off-server first (it is a credential: encrypted restic snapshot only). Run
-   `legacy_session_logout.py`. Verify the service still has a healthy session
-   for the same account (AC-2-09).
+5. **CUTOVER — log out every legacy session** (owner yes: "log out the legacy
+   Telegram sessions listed in the inventory", naming each account label).
+   Run `legacy_session_logout.py` once per inventory entry. Check each entry
+   reports `auth_required` afterwards (AC-2-09). Then remove the session values
+   from the old stack: unset every `HUB_TELEGRAM_*_SESSION_JSON`,
+   `HUB_TELEGRAM_ACCOUNT_*` session value, `TG_SESSION_*` and `TG_FALLBACK_*`
+   in its env files and in the owner's secret manager, and restart the old
+   stack (AC-2-16). Verify the service still has a healthy session for every
+   account it serves.
+   **No live session is copied.** The old `telegram-sessions` volume is
+   snapshotted off-server only **after** every entry has reported
+   `auth_required`: a logged-out authorization cannot be replayed, so the copy
+   holds no usable credential and serves only as a record for the 14-day
+   window. If any logout fails, nothing is copied; that entry is retried or
+   revoked by the owner from another device of the same account, identified
+   from the old client's own `account.getAuthorizations` `current` hash, before
+   the snapshot is taken.
 6. **Observe 14 days.** Then, with a separate owner yes, destroy the old session
-   volume and its off-server copy, and drop `hub-pilot/telegram-db`. The
+   volume and its off-server snapshot, and drop `hub-pilot/telegram-db`. The
    Supabase `telegram_archive` tables stay frozen until step 9.
 
 ## 6. Rollback
@@ -155,7 +193,7 @@ Order is fixed. Steps 1–4 are reversible; 5 is the CUTOVER; 6 is IRREVERSIBLE.
 | --- | --- | --- |
 | After 1–3 | Set `MASTRA_TELEGRAM_LEGACY=on`, restart; point the Source back to the folder driver | None diverged |
 | After 4 (data moved), before 5 | Stop the service; repoint its DSNs to `hub-pilot/telegram-db`; dump `telegram_service` from `modules-db` and restore its rows written since the move (outbox, sends, read_flood) into `telegram-db`; start; then legacy `on` | Service rows are carried back by that dump; archive rows need no carry-back because Telegram is their source and both archives re-sync from their cursors |
-| After 5 (old session logged out) | The old authorization cannot be restored. Rollback = new login of the old ingest with the owner's code and 2FA (owner present), only after the service is stopped for that account, so there is never a second owner | As above |
+| After 5 (old sessions logged out) | The old authorizations cannot be restored. Rollback = new login of the old ingest with the owner's code and 2FA (owner present), only after the service is stopped for that account, so there is never a second owner | As above |
 
 The archive merge itself is not undone: the target keeps the merged history,
 and the frozen Supabase tables plus the pre-move dumps remain the recovery copy.
@@ -167,7 +205,8 @@ and the frozen Supabase tables plus the pre-move dumps remain the recovery copy.
 | Unknown caller still uses the old ingest after freeze | It fails with `telegram_legacy_disabled`; logged with caller name; cutover pauses until it has a Hub path or an owner stop |
 | Migration count mismatch | Abort before repointing the service; nothing switched; investigate on the restored copy |
 | Service session `busy` after start | A second process holds it: stop, find it (`ps`, container list), never start both; ADR runbook row "busy" |
-| Logout script targets the wrong file | Account id check and path refusal (§3 tool 2); the session copy from step 5 exists |
+| Logout script targets the wrong session | Account id check, refusal of the service's own directory and session strings (§3 tool 3); the service's health is checked after each logout |
+| One legacy session not in the inventory | Found by the post-logout check that no `TG_*`/`HUB_TELEGRAM_*` session value remains in the old stack env (AC-2-16); cutover is not complete until it is logged out |
 | Flood wait during the service's first sync | Existing service behaviour (no `error` state for flood, AC from service-integration-v1); collection resumes from cursors |
 | Backup or off-server copy fails | Step 4 does not start; P-2 failure rule applies |
 
@@ -175,7 +214,7 @@ and the frozen Supabase tables plus the pre-move dumps remain the recovery copy.
 
 | Asset | Entry point | Abuse case | Control |
 | --- | --- | --- | --- |
-| Telegram session (full account access) | Old session volume, its backup copy | Copy kept after logout is replayed; copy leaks from backup | Logout before destruction makes the file useless; backup only as encrypted restic snapshot; destroyed after 14 days with owner yes; never in a repository or log |
+| Telegram sessions (full account access, several accounts) | Old session volume, session strings in old env files and the secret manager | A session left out of the logout is replayed; a copy leaks from backup | Inventory of every Mastra-held session; logout of each; values removed from env and secret manager (AC-2-16); snapshot taken only after all logouts, so it holds no live session; encrypted restic only; destroyed after 14 days with owner yes; never in a repository or log |
 | Single writer | Two processes on one account | Old ingest restarted by a deploy of the old repository | Legacy flag `off` persisted in the VDS env; deploy coupling check (G-0); AC-2-10 |
 | Message archive (personal data) | Migration script, dry-run output, logs | Texts or peer ids leak into logs or reports | Script prints counts only; peer ids stay internal (MCC-04); reports reviewed for absence |
 | Archive integrity | Migration | Rows lost or mixed between Connections/tenants | Explicit Connection mapping, unmapped aborts, per-chat transaction, count reconciliation, retained dumps |
@@ -194,17 +233,21 @@ and the frozen Supabase tables plus the pre-move dumps remain the recovery copy.
 | AC-2-06 | Before the data move, a Supabase dump of `telegram_archive` and the cursor tables and a dump of `telegram-db` exist off-server, `pg_restore --list` succeeds on each, and the snapshot is listed from a machine other than the VDS | Manual, recorded |
 | AC-2-07 | After the move, for every chat: target message count ≥ source count, and target count = target-before + inserted; totals per Connection recorded | Script report, reviewed |
 | AC-2-08 | After the move, `telegram.messages.search` returns a known old message (chosen by the owner) through Hub, and the service `/readyz` is 200 on `modules-db` | Manual (stand-in for the owner check) |
-| AC-2-09 | After logout, the old session reports `auth_required` and the service's session for the same account stays healthy for 24 hours | Manual, recorded |
+| AC-2-09 | After logout, **every** inventory entry reports `auth_required` (one recorded line per account label), and every session the service holds stays healthy for 24 hours | Manual, recorded |
 | AC-2-10 | For 14 days after cutover, no process other than `gxg-telegram-service` opens a Telegram session for any GxG account (container list and service `busy` alerts checked daily) | Production evidence |
-| AC-2-11 | The `telegram` roles on `modules-db` cannot read any other module schema, and the archive reader role cannot write | Integration (role test on `modules-db`) |
+| AC-2-11 | On `modules-db` the service role has exactly the privileges of `db/service_role.sql` on `telegram_service`, `telegram_archive` and `capability_hub.connections` (the service starts and `/readyz` is 200), no privilege on any other module schema, and the archive reader role cannot write | Integration (role test on `modules-db`) |
 | AC-2-12 | One nightly P-2 backup including the `telegram_*` schemas completes and is restored in the monthly drill with matching counts | Production evidence |
 | AC-2-13 | The rollback before logout is rehearsed once on a restored copy: DSN back to `telegram-db`, rows since the move carried back, legacy `on` works | Rehearsal, recorded |
-| AC-2-14 | Destruction of the old session volume and drop of `hub-pilot/telegram-db` happen only after 14 days and with a recorded owner yes | Review |
+| AC-2-14 | The old session volume snapshot is taken only after AC-2-09 passed for all entries (snapshot time later than the last logout time); destruction of the old session volume and drop of `hub-pilot/telegram-db` happen only after 14 days and with a recorded owner yes | Review |
 | AC-2-15 | G-0, G-2a–G-2c evidence and each owner yes (data move, logout, destruction) are in the step evidence file with dates | Review |
+| AC-2-16 | After cutover, no Telegram session value (`TG_SESSION_*`, `TG_FALLBACK_*`, `HUB_TELEGRAM_ACCOUNT_*` session values, `HUB_TELEGRAM_*_SESSION_JSON`) remains in any env file of the old `gxg-hub` stack or in the owner's secret manager entries for it; checked by name, values never printed | Manual, recorded |
 
 ## 10. Owner questions
 
-- **Q-2-1. Old-only Telegram features stop at step 2.** The service has no
+Pending owner decision: until answered, the spec proceeds on the advised
+default below.
+
+- **Q-2-1 (pending owner decision). Old-only Telegram features stop at step 2.** The service has no
   equivalent for Global search (`messages.searchGlobal`, not chat-scoped, so it
   cannot be granted per chat) or for user lookup by id used by CRM enrichment.
   Advised: stop the `telegram-pool` Source and the CRM enrichment workflow at
