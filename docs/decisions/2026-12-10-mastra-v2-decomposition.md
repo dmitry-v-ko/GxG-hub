@@ -25,7 +25,8 @@ through Hub over MCP; the bounded Oscar exception is recorded below.
    databases live on the VDS. Module relational data uses one Postgres, with
    one schema and one role per module. Supabase remains only for login (Auth)
    on the free tier. A nightly off-server backup of the VDS database is
-   mandatory because the VDS has a single disk.
+   mandatory because the VDS has a single disk; evidence is required before
+   step 2 (Telegram archive move), not first at step 3.
 3. **Decided — owner, 2026-12-10. KB data last.** Knowledge base data moves to
    the VDS last, after Telegram and Signals. Moving KB calls behind Hub first
    does not move KB data.
@@ -72,9 +73,14 @@ the tailnet. It is not a general direct-module route: KB and Telegram tool
 calls from the voice brain still go through Hub. Live turns do not become Hub
 tool calls. Public exposure of the live control API is outside this exception.
 
-**Proposed implementation control.** Authenticate the direct control path with
-a service token and restrict its tailnet access to the admin backend and voice
-module. Existing configuration names include `VOICE_BOT_OPERATOR_URL` and
+**Mandatory implementation controls.** Authenticate the direct control path
+with a service token and restrict its tailnet access to the admin backend and
+voice module. Tailnet membership alone is not authentication: step 7 must
+include evidence that a direct-control call from inside the tailnet without
+the token is rejected. The voice module must keep an audit log of direct-control
+actions, separate from Hub's meeting-start audit. These controls and their
+evidence are required before switching live control in step 7. Existing
+configuration names include `VOICE_BOT_OPERATOR_URL` and
 `VOICE_BOT_OPERATOR_KEY`; no values belong in this record. The step 6/7 spec
 must demonstrate private connectivity from the selected admin host before
 switching controls; staying on Vercel does not authorize a public shortcut.
@@ -90,8 +96,12 @@ transition state, not permission for new modules to keep their data there.
 **Decided requirement, implementation open.** Nightly database backups must
 leave the VDS; another directory on the same disk does not satisfy the rule.
 The extraction specs must name the destination, retention, restore check and
-backup-failure handling. Before a data cutover they must record a usable dump
-and an off-server copy, and define how new writes are preserved on rollback.
+backup-failure handling. Before step 2 starts, record evidence that the nightly
+VDS Postgres backup is configured and has successfully produced an off-server
+copy, with coverage for the Telegram module's target schema. A one-time
+migration dump does not replace the nightly backup. Before a data cutover,
+the specs must record a usable dump and an off-server copy, and define how
+new writes are preserved on rollback.
 Changing a URL back alone is not a data rollback. KB data is the final module
 data migration, after Telegram and Signals and before retiring the old runtime.
 
@@ -164,12 +174,12 @@ operation with retained recovery evidence. This record is not that approval.
 | --- | --- | --- | --- |
 | 0 | Register Mastra v2, GxG Hub and Telegram service in the home deployment registry; inventory env names per part; record confirmed drop decisions in the retirement intent. This identifies every owner before a switch. | Reversible, docs only, subject to the deploy-coupling guard above. | Registry covers the services; env inventories contain names only; targets and open questions are recorded. |
 | 1 | Route Mastra company-knowledge and voice-brain KB calls through Hub `kb.*` (ADR-0006). Prove the smallest read-only Hub-client path first; leave KB data in place. | Reversible: flag back to old client. No KB data migration here. | Hub audit shows KB calls; duplicate direct client unused. |
-| 2 | Route Signals/operator Telegram access through Hub `telegram.*`; stop Mastra ingest and archive-sync; move archive data to the Telegram module's VDS schema. Removes dual session ownership before Signals extraction. | Reversible before the session switch. **CUTOVER:** log out the old session owner. **IRREVERSIBLE:** archive data migration and destruction of old session volume; retain a dump and never run two owners. | One owner per session; retain old session volume for 14 days before approved destruction; verify archive data in the target. |
-| 3 | Extract Signals into its own repository, with Mastra as a library and scheduler; module data goes to the VDS `signals` schema and own role. First raise the 8192 MiB migration allocation and tighten Hermes's cap within the existing 24 GiB host (no upgrade). Prepare Signals pages against the step 6 admin contract. | Reversible only while the old data path remains valid. **CUTOVER:** old schedules off before new ones on, never both. **IRREVERSIBLE:** data/schema migration; keep dump and off-server copy, plan rollback of new writes. | Capacity/caps reviewed; nightly off-server backup in place; new module collects through Hub for 7 days; old Signals code unused. |
+| 2 | Route Signals/operator Telegram access through Hub `telegram.*`; stop Mastra ingest and archive-sync; move archive data to the Telegram module's VDS schema. Removes dual session ownership before Signals extraction. | **PREREQUISITE:** record nightly off-server VDS Postgres backup evidence from section 2 before this step starts. Reversible before the session switch. **CUTOVER:** log out the old session owner. **IRREVERSIBLE:** archive data migration and destruction of old session volume; retain a dump and never run two owners. | Required pre-step evidence: configured nightly backup, successful off-server copy and coverage for the Telegram target schema. One owner per session; retain old session volume for 14 days before approved destruction; verify archive data in the target. |
+| 3 | Extract Signals into its own repository, with Mastra as a library and scheduler; module data goes to the VDS `signals` schema and own role. First raise the 8192 MiB migration allocation and tighten Hermes's cap within the existing 24 GiB host (no upgrade). Prepare Signals pages against the step 6 admin contract. | Reversible only while the old data path remains valid. **CUTOVER:** old schedules off before new ones on, never both. **IRREVERSIBLE:** data/schema migration; keep dump and off-server copy, plan rollback of new writes. | Capacity/caps reviewed; nightly off-server backup required before step 2 remains active and covers the Signals schema; new module collects through Hub for 7 days; old Signals code unused. |
 | 4 | Build roles module and shared board: analyst on Mastra as a library, operator agents re-expressed as skills. Board/context gets its own schema and role in VDS Postgres; refine the research in Hub PRs #45/#46 in the step spec. | Reversible new build; no legacy part is stopped yet. | Analyst reads signals and writes hypotheses through Hub; board ownership/claiming contract is specified. |
 | 5 | Extract CRM connector behind Hub after home-base M3; CRM agent logic becomes role skills; campaign sends use `propose`. Follows Twenty migration and is outside the first MVP-1 link. | Reversible caller switch while data remains compatible; effect execution retains Hub approval. | Old CRM agents unused; connector and approved-send path verified. |
 | 6 | Move existing Next.js growth-system admin to its own repository with one shadcn/ui theme and shared blocks. Modules contribute pages; retain `admin.gxg-labs.com`. Decide Vercel versus VDS host with this move, after earlier module contracts exist. | Reversible through retained Vercel deployment while contracts remain compatible. **CUTOVER:** any host/DNS or auth change requires owner yes; no switch away from Supabase Auth is decided here. | Business pages reach modules through Hub via BFF where needed; no calls to old Mastra routes. Oscar live control alone uses the private section 2 exception; Hub screens remain Vite. |
-| 7 | Move Oscar and meeting-voice brain into the voice repository; `request_work` targets its Mastra role; KB/Telegram calls go through Hub. Keep Recall/xAI; owner runs a real call before switching the most user-visible part. | Reversible endpoint switch (for example `MASTRA_BASE_URL`) only before state diverges. **IRREVERSIBLE:** voice-state transfer/cutover from `/var/lib/gxg-voice`; retain a copy and define reverse transfer for new writes. | Real call with a deck and KB question passes; meeting start is audited in Hub and live control is reachable only inside the tailnet. |
+| 7 | Move Oscar and meeting-voice brain into the voice repository; `request_work` targets its Mastra role; KB/Telegram calls go through Hub. Keep Recall/xAI; owner runs a real call before switching the most user-visible part. | Require section 2's direct-control security evidence before switching live control. Reversible endpoint switch (for example `MASTRA_BASE_URL`) only before state diverges. **IRREVERSIBLE:** voice-state transfer/cutover from `/var/lib/gxg-voice`; retain a copy and define reverse transfer for new writes. | Real call with a deck and KB question passes; meeting start is audited in Hub. Live control is tailnet-only and requires a service token; evidence shows a tailnet call without the token is rejected and direct-control actions appear in the voice module's audit log. |
 | 8 | Remove rows 4, 5, 6, 9, 11, 13 and 18 once dependencies are gone; row 19 only after its drop is confirmed. Each removal has its own recorded owner yes. | **IRREVERSIBLE:** credential revocation, service/job deletion. Public Studio removed; local development Studio is separate. | Intent rows carry `dropped`, reason and owner decision; no remaining callers or jobs depend on removed parts. |
 | 9 | Move KB data to the VDS last, after Telegram/Signals and the other data moves; validate it through Hub before retirement. Then require 14 days of zero calls to old routes, retire Capability Hub and the old Mastra runtime, remove obsolete DNS, revoke old machine keys, dump/drop unused tables and archive the old repository. | **CUTOVER + IRREVERSIBLE:** final KB data switch, service retirement, DNS removal, revocation, table deletion and archive. Keep final dump/off-server copy; owner approval covers exact actions. | KB data/restore checks pass; nightly off-server backup covers all module schemas; all three intent done checks pass with evidence, including no old services, surfaces, schedules or webhooks. |
 
@@ -193,8 +203,6 @@ the old workload actually stops, not when its replacement is first started.
 - Select exact memory caps, the admin repository name and final host, page
   contribution packaging, backup destination/retention and restoration checks
   in the relevant specs. No new framework or runtime plugin system is decided.
-- Carry the narrowing of ADR-0008 item 5 into its owning follow-up. This record
-  references PR #47 and does not edit its branch.
 
 ## Related documents
 
@@ -203,8 +211,9 @@ the old workload actually stops, not when its replacement is first started.
   [effects and approval](../specs/effects-and-approval-v1.md) — Hub boundaries.
 - [ADR-0005](../adr/0005-telegram-service-mcp.md) and
   [ADR-0006](../adr/0006-kb-service-mcp.md) — single Telegram and KB services.
-- [ADR-0008 source read for this decision](https://github.com/dmitry-v-ko/GxG-hub/blob/0f7f6ac89e026785560341463e86686694ded676/docs/adr/0008-admin-ui-framework.md)
-  — Hub UI framework, with item 5 narrowed by decision 4 here.
+- [ADR-0008](../adr/0008-admin-ui-framework.md) — Hub UI framework, with item 5
+  narrowed to Hub screens by decision 4 here; shadcn/ui, one theme and shared
+  blocks remain the common visual standard.
 - [File storage](../specs/file-storage-v1.md) — storage access and transfer design.
 - [Home-base migration layout](https://github.com/GxG-labs/home-base/blob/main/infra/hermes-eu-01/README.md)
   and its runbook linked above — migration and capacity baseline, not evidence

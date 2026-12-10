@@ -17,7 +17,7 @@
 2. **Новые экраны пишем на shadcn/ui:** React, Vite и Tailwind, тот же стек, что у `gateway-ui`. Один визуальный язык у обеих админок, агенты хорошо знают этот стек, готовые блоки и компоненты (MIT) копируются в наш код, а не подключаются пакетом.
 3. **Без нового сервиса.** Сборка Vite даёт статические файлы. Их отдаёт существующий процесс `ui` (FastAPI) с того же адреса. Данные приходят из JSON-ручек того же процесса. Вход, сессия, CSRF, роли и CSP остаются прежними.
 4. **Approval UI не переписываем.** Старые экраны переносим только тогда, когда им всё равно нужна крупная переделка.
-5. Решение — стандарт и для других внутренних интерфейсов (CRM, дашборды). Лендинги в него не входят.
+5. **The Vite stack applies to Hub screens.** The common standard for internal interfaces (CRM, dashboards) is shadcn/ui, one theme and shared blocks. The growth-system admin keeps Next.js in its own repository, per the [2026-12-10 Mastra v2 decomposition decision](../decisions/2026-12-10-mastra-v2-decomposition.md). Landing pages remain outside this standard.
 6. **Телефон:** согласования и просмотр должны работать на ширине 375 px. Экраны настроек достаточно проверить на 768 и 1440 px.
 
 ## Как встраивается в Hub
