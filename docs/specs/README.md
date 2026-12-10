@@ -24,6 +24,7 @@
 | [Conformance Matrix](conformance-matrix-v1.md) | Какие тесты должны пройти, прежде чем что-то включать |
 | [Roadmap](roadmap-v1.md) | Этапы, PoC, критерии GO/NO-GO, порядок миграции |
 | [Mastra v2 decomposition decision](../decisions/2026-12-10-mastra-v2-decomposition.md) | Owner decisions of 2026-12-10: module targets, hosts, extraction order and cutover gates |
+| [Mastra extraction, steps 1–3](mastra-extraction/README.md) (proposed) | Implementation specs for KB via Hub, single Telegram session owner and the Signals module: gates, cutover, rollback, acceptance criteria |
 
 ## Приоритет при противоречиях
 
