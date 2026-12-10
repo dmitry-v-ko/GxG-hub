@@ -19,6 +19,7 @@
 | [Reference-коннектор `demo`](demo-connector-v1.md) | Эталонный коннектор и мишень для тестов: tools, fixtures, fake provider |
 | [Интеграция сервисов](service-integration-v1.md) | Как подключаются KB, Telegram, Signals, Voice |
 | [Исполнитель скриптов](script-executor-v1.md) | Контракт исполнителя скриптов (code mode), в вехи пока не входит |
+| [Общее файловое хранилище](file-storage-v1.md) (предложение) | Фасад в Hub и только входящие пути в хранилище, общий диск VDS, права, байтовые билеты, резервная копия и перенос файлов |
 | [Управление доступами (`hub-admin`)](hub-admin-v1.md) | Как оператор меняет доступы из Claude или Codex без UI: три tools, сужение сразу, расширение с кнопкой в боте |
 | [Conformance Matrix](conformance-matrix-v1.md) | Какие тесты должны пройти, прежде чем что-то включать |
 | [Roadmap](roadmap-v1.md) | Этапы, PoC, критерии GO/NO-GO, порядок миграции |
