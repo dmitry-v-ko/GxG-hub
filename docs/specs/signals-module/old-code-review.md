@@ -6,8 +6,9 @@ moved or deleted by it.
 **What was read.** `dmitry-v-ko/gxg_agents_v2` `origin/main` at `41d9c271`
 (2026-12-11), which already includes the merged M12 work (`gxg-hub/*`
 adapters). `SI` = `mastra/src/mastra/domains/signal-intelligence`,
-`CH` = `mastra/src/mastra/platform/capability-hub`. Test and fixture files go
-with the file they test.
+`CH` = `mastra/src/mastra/platform/capability-hub`. Every file of the `SI`
+domain has its own line, tests and fixtures included; files outside the domain
+are listed where the new module needs a decision on them.
 
 **How "current use" was judged.**
 
@@ -33,7 +34,7 @@ depend on it.
 "keep" means: copy into the new repository and simplify; nothing is moved as
 is and the new repository never imports from `gxg_agents_v2`.
 
-**Totals:** 36 keep, 62 drop (98 lines).
+**Totals.** Domain (`SI`, every one of its 162 files at `41d9c271`, tests and fixtures included): 60 keep, 102 drop. Related files outside the domain: 10 keep, 11 drop.
 
 ## Collection: transport, Apify, budgets
 
@@ -49,6 +50,7 @@ keep  CH/connectors/apify-onboarding-service.ts — orchestrates the onboarding 
 keep  CH/connectors/apify-draft-test.ts — probe of a draft config on a small limit with captured cost
 keep  CH/providers/apify/apify-onboarding-client.ts — actor metadata and input-schema client for the onboarding step
 keep  CH/providers/apify/*.contract.json and fixtures — Reddit and LinkedIn contracts and recorded samples: ready test data for the first capabilities
+keep  CH/connectors/fixtures/*.json — actor input schemas of LinkedIn, Reddit, X and YouTube actors (and a legacy schema case) used by the onboarding tests
 keep  supabase/migrations/20260924016000_signal_v12_provider_start_journal.sql — the start-journal table idea behind safe paid-run resume; rewritten into the new schema
 drop  SI/application/collect-source.ts — 1,098 lines bound to old Sources, revisions, previews and lease fences; rewritten smaller around capability + binding
 drop  SI/application/collect-source-worker.ts — wraps the old collect-source; the new collection workflow replaces it
@@ -96,7 +98,7 @@ drop  SI/application/workers.ts — wiring of the old worker set
 drop  SI/application/worker-types.ts — types of the old worker set
 drop  SI/application/queries.ts — explore/action/profile query shapes for the old admin pages; replaced by signals.cards.query
 drop  SI/adapters/postgres-queries.ts — SQL behind the old admin queries
-drop  SI/composition.ts — 799 lines of old runtime wiring
+drop  SI/composition.ts — 799 lines of old runtime wiring; only createDynamicApifySourceDriver is read as input for the Apify binding
 drop  supabase/migrations/*signal* (54 files) — old schema; the new card model starts a fresh schema (old data question: concept Q-S2)
 ```
 
@@ -156,7 +158,7 @@ drop  SI/application/run-pipeline.ts — the test-only synchronous pipeline behi
 drop  mastra/src/mastra/workflows/signal-intelligence/signal-feedback.ts — feedback workflow tied to Human Inbox
 drop  mastra/src/mastra/workflows/signal-intelligence/runtime-boundary.ts — workspace auth middleware on the Mastra server; Hub does access (A1)
 drop  mastra/src/mastra/agents/signal-guided-start.ts — guided-start agent for the old admin
-drop  SI/application/erase-personal-data.ts — erasure layer; pilot stores data as it comes (D10); needed only for the frozen old tables, which the old runtime keeps
+keep  SI/application/erase-personal-data.ts — not for new cards (D10), but erasure requests must still reach the frozen signal_v12 tables until they are dropped (step 3 AC-3-16)
 ```
 
 ## Admin UI and routes
@@ -166,6 +168,95 @@ drop  mastra/src/mastra/server/signal-admin-routes.ts — routes of the old admi
 drop  frontend/src/app/(admin-root)/(main)/dashboard/signals/** — old Signals admin pages (sources, profiles, workflows, explore, actions, evaluation)
 drop  frontend/src/app/api/signals/[...path] — proxy of the old admin to the routes above
 drop  frontend/src/lib/signals-* — client helpers of the old admin pages
+```
+
+## Tests and fixtures of the domain
+
+```text
+drop  SI/adapters/action-attempt-trace-migration.test.ts — tests the action-attempt trace migration; actions belong to workers
+keep  SI/adapters/apify-dynamic-driver.test.ts — covers actor-input classification and mapping on LinkedIn, Reddit, X and YouTube samples; re-pointed at the new Apify binding
+keep  SI/adapters/apify-http-driver.test.ts — test of apify-http-driver.ts, follows it
+keep  SI/adapters/artifact-store-config.test.ts — test of artifact-store-config.ts, follows it
+keep  SI/adapters/blob-artifact-store.test.ts — test of blob-artifact-store.ts, follows it
+drop  SI/adapters/capability-hub.test.ts — test of capability-hub.ts, follows it
+drop  SI/adapters/fixture-source.test.ts — test of fixture-source.ts, follows it
+keep  SI/adapters/fixtures/apify-google-search-2026-09-29.json — recorded Google search sample for the web-search normalizer
+drop  SI/adapters/gxg-hub/action-candidate.fixture.ts — action-candidate fixture; actions belong to workers
+drop  SI/adapters/gxg-hub/action-handler.test.ts — test of action-handler.ts, follows it
+drop  SI/adapters/gxg-hub/action-persistence.integration.test.ts — persistence of Hub action proposals; actions belong to workers
+keep  SI/adapters/gxg-hub/client-proxy.test.ts — proxy behaviour of the kept Hub client
+keep  SI/adapters/gxg-hub/client.test.ts — test of client.ts, follows it
+keep  SI/adapters/gxg-hub/collection-config.test.ts — test of collection-config.ts, follows it
+keep  SI/adapters/gxg-hub/collection-driver.test.ts — test of collection-driver.ts, follows it
+keep  SI/adapters/gxg-hub/collection-ingestion.fixture.ts — recorded Telegram collection pages for the kept Telegram binding
+keep  SI/adapters/gxg-hub/collection-ingestion.test.ts — Telegram page → stored item path; rewritten to produce cards
+keep  SI/adapters/gxg-hub/collection-retry.integration.test.ts — retry and cursor safety of Telegram collection through Hub
+drop  SI/adapters/gxg-hub/config.test.ts — test of config.ts, follows it
+keep  SI/adapters/gxg-hub/fake-mcp.fixture.ts — fake Hub MCP server for tests of the Telegram binding
+drop  SI/adapters/gxg-hub/participants-driver.test.ts — test of participants-driver.ts, follows it
+keep  SI/adapters/gxg-hub/postgres-webhooks.integration.test.ts — test of postgres-webhooks.ts, follows it
+keep  SI/adapters/gxg-hub/postgres-webhooks.test.ts — test of postgres-webhooks.ts, follows it
+keep  SI/adapters/gxg-hub/runtime-hints.integration.test.ts — test of runtime-hints.ts, follows it
+keep  SI/adapters/gxg-hub/runtime-hints.test.ts — test of runtime-hints.ts, follows it
+keep  SI/adapters/gxg-hub/webhook.test.ts — test of webhook.ts, follows it
+drop  SI/adapters/hub-collection-driver.test.ts — test of hub-collection-driver.ts, follows it
+drop  SI/adapters/hub-source-connector-availability.test.ts — test of hub-source-connector-availability.ts, follows it
+drop  SI/adapters/human-inbox-feedback.test.ts — test of human-inbox-feedback.ts, follows it
+drop  SI/adapters/human-inbox.test.ts — test of human-inbox.ts, follows it
+drop  SI/adapters/keyword-scoring.test.ts — test of keyword-scoring.ts, follows it
+drop  SI/adapters/local-blob-store.test.ts — test of local-blob-store.ts, follows it
+keep  SI/adapters/mastra-scoring.test.ts — test of mastra-scoring.ts, follows it
+keep  SI/adapters/openai-embedding.test.ts — test of openai-embedding.ts, follows it
+keep  SI/adapters/paid-provider-driver.test.ts — test of paid-provider-driver.ts, follows it
+drop  SI/adapters/postgres-collection-resume.integration.test.ts — resume on the old collection tables; the resume idea is kept through paid-provider-driver and its new tests
+drop  SI/adapters/postgres-collection.test.ts — test of postgres-collection.ts, follows it
+drop  SI/adapters/postgres-configuration.test.ts — test of postgres-configuration.ts, follows it
+drop  SI/adapters/postgres-evaluation.test.ts — test of postgres-evaluation.ts, follows it
+keep  SI/adapters/postgres-person-pii.integration.test.ts — PII table behaviour that the legacy erasure on frozen tables relies on
+drop  SI/adapters/postgres-queries.test.ts — test of postgres-queries.ts, follows it
+drop  SI/adapters/postgres-scoring-workflows.test.ts — test of postgres-scoring-workflows.ts, follows it
+keep  SI/adapters/postgres-semantic-index.test.ts — test of postgres-semantic-index.ts, follows it
+keep  SI/adapters/postgres-workers.test.ts — test of postgres-workers.ts, follows it
+drop  SI/adapters/preview-samples.test.ts — test of preview-samples.ts, follows it
+keep  SI/adapters/production-collection-connectors.test.ts — test of production-collection-connectors.ts, follows it
+drop  SI/adapters/production-source-acceptance.test.ts — acceptance of the old CollectSource + configuration stack; replaced by acceptance tests of the new binding
+drop  SI/adapters/telegram-account-pool.test.ts — test of telegram-account-pool.ts, follows it
+drop  SI/adapters/telegram-chat-folders-driver.test.ts — test of telegram-chat-folders-driver.ts, follows it
+keep  SI/adapters/telegram-pool-driver.test.ts — test of telegram-pool-driver.ts, follows it
+drop  SI/adapters/verified-outcome-feedback.test.ts — test of verified-outcome-feedback.ts, follows it
+drop  SI/application/collect-source.test.ts — test of collect-source.ts, follows it
+keep  SI/application/erase-personal-data.test.ts — test of erase-personal-data.ts, follows it
+drop  SI/application/evaluate-scoring-workflow.test.ts — test of evaluate-scoring-workflow.ts, follows it
+drop  SI/application/evaluate-signals.test.ts — test of evaluate-signals.ts, follows it
+drop  SI/application/guided-participants-start.test.ts — test of guided-participants-start.ts, follows it
+keep  SI/application/index-source-items.test.ts — test of index-source-items.ts, follows it
+keep  SI/application/manage-automation.test.ts — test of manage-automation.ts, follows it
+drop  SI/application/manage-configuration.test.ts — test of manage-configuration.ts, follows it
+drop  SI/application/manage-scoring-workflows.test.ts — test of manage-scoring-workflows.ts, follows it
+drop  SI/application/preview-configuration.test.ts — test of preview-configuration.ts, follows it
+keep  SI/application/process-feedback.test.ts — test of process-feedback.ts, follows it
+drop  SI/application/project-actions.test.ts — test of project-actions.ts, follows it
+drop  SI/application/project-scoring-workflow-actions.test.ts — test of project-scoring-workflow-actions.ts, follows it
+drop  SI/application/queries.test.ts — test of queries.ts, follows it
+drop  SI/application/replay-evaluation.test.ts — test of replay-evaluation.ts, follows it
+drop  SI/application/run-action-workflow.test.ts — test of run-action-workflow.ts, follows it
+drop  SI/application/run-pipeline.test.ts — test of run-pipeline.ts, follows it
+drop  SI/application/scoring-workflow-workers.test.ts — test of scoring-workflow-workers.ts, follows it
+drop  SI/application/workers.test.ts — test of workers.ts, follows it
+drop  SI/architecture.test.ts — enforces the old layering and profile/pipeline types; the new repository gets its own architecture test for its ports
+drop  SI/catalog/actions.test.ts — test of actions.ts, follows it
+keep  SI/catalog/connectors.test.ts — test of connectors.ts, follows it
+drop  SI/composition-gxg.test.ts — wiring test of the old runtime
+drop  SI/composition.test.ts — test of composition.ts, follows it
+drop  SI/core/actions.test.ts — test of actions.ts, follows it
+drop  SI/core/configuration.test.ts — test of configuration.ts, follows it
+drop  SI/core/evaluation.test.ts — test of evaluation.ts, follows it
+drop  SI/core/scoring-workflows.test.ts — test of scoring-workflows.ts, follows it
+keep  SI/core/source.test.ts — test of source.ts, follows it
+drop  SI/production-hub-availability-acceptance.test.ts — acceptance against the old Capability Hub
+drop  SI/signal-intelligence.e2e.test.ts — end-to-end test of the old pipeline
+drop  SI/testing/native-cancellation-fixtures.ts — test seam exporting the old collection adapter; the new binding needs its own
+drop  SI/testing/production-collection-fixtures.ts — test seam used only by the dropped configuration tests
 ```
 
 ## Note on memory

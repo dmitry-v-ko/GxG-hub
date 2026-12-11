@@ -98,8 +98,10 @@ candidates, hypotheses and effects belong to workers.
   (for example `telegram.messages.collect`) through Hub.
 - The module has no code dependency on `gxg_agents_v2`, on Hub internals or on
   any worker.
-- Workers are separate modules. They may also use Mastra, but that is their own
-  choice; the contract is the Hub tool, not the library.
+- Workers are separate modules. Our pilot workers are built as Mastra workflow
+  masters with processors, as in draft D5, which stands. The Hub tool, not the
+  library, is the contract, so a module in another stack (for example the
+  Python Telegram service) works with the signals module the same way (A2).
 - Paid providers that Hub does not front (Apify, the scoring model, the
   embedding model) are called by the module directly with credentials owned by
   the module, read-only, no external effects (as in
@@ -124,7 +126,7 @@ candidates, hypotheses and effects belong to workers.
 | Profiles | Plain-text profile per tenant customer, change history, reactions | Versioned settings objects, UI editors |
 | Settings agent | Mastra agent that changes keywords, sources and schedules only through the module's own tools | Anything a tool does not allow |
 | Budget ledger | Admission of every paid call in code | Prompt-level limits |
-| Enrichment | On-demand trip for one entity, price cap per call | Article research |
+| Enrichment | Side station: on-demand trip for one entity, called by a worker or by the scoring workflow; result written into a shared entity card with the date it was fetched; same connector limits as collection; price cap per call | Article research (stays inside the content worker, never written to the warehouse) |
 
 Mastra is used for: collection schedules (Mastra scheduler with its own store
 in the module's schema), the scoring workflow, the scoring agent and the
@@ -182,7 +184,9 @@ tenant-owned link record (`card_id`, `tenant_id`, `keyword`,
 4. Reactions reported by workers (taken, rejected, "not about this") are stored
    and feed a profile-refinement step that proposes new profile text. Whether
    it applies automatically or after owner approval is open (Q-S4).
-5. Scoring model: "Jev" through OpenRouter (owner answer Q4 of the draft).
+5. The scoring workflow may request enrichment for an entity of a card (draft
+   D6), within the enrichment budget.
+6. Scoring model: "Jev" through OpenRouter (owner answer Q4 of the draft).
    Price not verified; a paid model whose full cost bound is unknown is refused
    by the ledger until its prices are recorded.
 
@@ -193,7 +197,7 @@ tenant-owned link record (`card_id`, `tenant_id`, `keyword`,
 | `signals.cards.query(profile, tags?, sources?, min_score?, since?, cursor)` | Scored cards for the caller's tenant; a cursor per worker delivers each card once |
 | `signals.cards.get(id)` | Full shared card and `payload`; raw original only for the tenant whose run fetched it |
 | `signals.collection.order(capability, input, limits)` | Order a collection; results land in the warehouse and are scored as usual |
-| `signals.enrichment.request(entity_ref, kind, max_cost)` | One on-demand entity trip |
+| `signals.enrichment.request(entity_ref, kind, max_cost)` | One on-demand entity trip; returns and stores the shared entity card with its fetch date (draft D6) |
 | `signals.reactions.report(card_id, profile, reaction, note?)` | Worker feedback for profile refinement |
 
 Control tools (owner's Claude Desktop and the settings agent use the same
@@ -214,20 +218,33 @@ module builds no access system and no action log of its own (A1, A2).
   queries.
 - A request already covered by a fresh run of the same capability and input
   is answered from the warehouse without a new paid run.
-- Every paid call reserves its hard cost upper bound atomically against the
-  tenant ledger and the global ledger of its category before it starts;
-  refused if it does not fit. A call with an unknown outcome keeps its
+- Every paid call reserves its hard cost upper bound atomically before it
+  starts and is refused if it does not fit. Collection and enrichment are
+  admitted against the ordering tenant's ledger and the global ledger of the
+  category. Scoring is admitted against one global cap only: its split between
+  tenants is not set in the pilot (draft D11); per-tenant scoring cost is still
+  recorded for statistics. A call with an unknown outcome keeps its
   reservation until reconciled.
 - Pilot budgets per month: collection 50 USD in total (GXG 37.50, Reverse
   6.25, Epstein 6.25); scoring at most 30 USD (target about 10); enrichment
   10 USD with a cap on every call. Embeddings and Apify probes are counted.
+- First branch (draft D11, Q1): broad collection through Apify across all
+  sources (LinkedIn, Reddit, YouTube, Google, Threads, Facebook and others),
+  plus Telegram; not limited to Reddit and Google.
+- Pilot metric (draft D11, Q2): the share of high-scored cards that workers
+  took into work, per tenant. The "high score" threshold (for example 8 of 10
+  and above) is fixed in the module spec before the pilot starts.
 - Default schedule: Telegram once per hour, other sources once every 6 hours;
   a schedule change is refused if its projected cost exceeds the budget.
 
 ### 3.7 Personal data
 
 Pilot rule (draft D10): collected data is stored as it comes; the only
-protection is the 14-day deletion and aggregates-only statistics. The legal
+protection for new cards is the 14-day deletion and aggregates-only
+statistics. Erasure requests still have to reach the frozen old `signal_v12`
+tables that hold personal data until those tables are dropped; the module
+carries the old erasure code for that only (step 3 AC-3-16, revised in
+section 7). The legal
 side is not addressed in the pilot. Hub-side PII grants for Telegram
 participants data (`ext:read:pii`) still apply, because they are a Hub access
 rule, not module logic.
@@ -268,6 +285,7 @@ rule, not module logic.
 | Q-S6 | Raw originals in Postgres or object storage | Postgres; object storage if raw records turn out large |
 | Q-S7 | Pilot window and success target for the metric "share of high-scored cards taken into work" | 4 weeks; target set by the owner after two weeks of data |
 | Q-S8 | Old scoring and action workers when collection moves (step 3 Q-3-1) | Stop at the step 3 cutover; the new module scores from then on |
+| Q-S9 | Rollback after cutover with the new card model (the step 3 reverse copy needs the old table shape) | Design requirement for the module spec. Default: the old runtime stays frozen with schedules paused; rollback pauses the new schedules and resumes the old ones; cards collected by the new module are not copied back (they expire in 14 days); the owner confirms this loss is acceptable |
 
 ## 7. What this document changes in earlier documents
 
@@ -279,9 +297,21 @@ rule, not module logic.
 | Step 3 carries collection code and migrates `signal_v12` collection tables | step-3-signals.md §2, §3 | Open (Q-S2); default: start empty, new card model, freeze and dump the old schema |
 | Open question 4: Signals only collects, or also scores and makes candidates | [2026-12-09 decision record](../../decisions/2026-12-09-system-direction-and-mvp1.md) | Answered by A3: collects, stores and scores; no candidates |
 | Host "Railway or the Hermes VDS, chosen later"; concept lives in the Mastra v2 repository | gxg_agents_v2 PRs #396, #397 (drafts, not merged) | VDS (2026-12-10 decisions); this document and the intent live in GxG-hub until the module repository exists, then move there. PRs #396 and #397 are superseded by this PR |
+| Workers are "Mastra workflow masters with processors" (D5) | gxg_agents_v2 PR #396 | Unchanged for our pilot workers; A2 only adds that the Hub tool is the contract, so non-Mastra modules work the same way |
+| Feedback and outcomes outside the module | step-3-signals.md role paragraph and "not carried" list (`process-feedback`) | Worker reactions are stored in the module to refine profiles (draft D4); outcomes stay with workers |
+| Read facade `signals.items.search/get`, results filtered by the `pii` group, no consumer grants in step 3 | step-3-signals.md §3 "Read facade", §4, AC-3-09 | Replaced by the `signals.cards.*` and other tools of section 3.5; workers of the pilot tenants get grants. AC-3-09 is replaced by tenant-isolation tests in the module spec. The participants driver that produced `phone`/`photo_refs` is not carried, so no new card holds those fields |
+| Erasure after cutover runs against `signals` and the frozen tables | step-3-signals.md §3 "Personal data", AC-3-16 | Revised: against the frozen `signal_v12` tables only, with the same dedicated legacy role; new cards follow D10 and the 14-day deletion |
+| Migration tool `migrate_from_signal_v12.ts`, count reconciliation | step-3-signals.md §3, §5.2 step 4, AC-3-06, AC-3-07 | Suspended until Q-S2 is answered; with the default (start empty) the backup and freeze of step 4 stay, the copy does not run |
+| Rollback by `--reverse` copy into `signal_v12` | step-3-signals.md §6, AC-3-14 | Not usable with the new card model; replaced by open design requirement Q-S9 |
+| Collect writes `source_inbox_items` with the old dedupe keys; post-cutover runs write `source_inbox_items` | step-3-signals.md AC-3-03, AC-3-17 | Revised: writes cards with the card `dedupe_key` (section 3.2); otherwise unchanged |
+| `move_schedules.ts` export/import of old per-Source schedules | step-3-signals.md §3 "Scheduling", AC-3-05 | Revised: the never-both rule and the per-source lease stay; the import maps old Sources to the module's capability requests, defined in the module spec |
+| New repository "contains none of the not-carried modules" | step-3-signals.md AC-3-01 | Revised to the keep list of [old-code-review.md](old-code-review.md) |
 
-The step 3 spec keeps everything this table does not touch: gates, capacity,
-the never-both-schedulers rule, backups, rollback and the Hub grants.
+What the table does not list in the step 3 spec stands: gates G-0 and
+G-3a–G-3c, capacity (§5.1), the freeze and backup of §5.2 steps 3–4, the
+never-both-schedulers rule, Hub grants for Telegram collection and the
+`ext:read:pii` widening path, AC-3-02, AC-3-08, AC-3-10 to AC-3-13 and AC-3-15.
+The acceptance criteria named in the table are rewritten in the module spec.
 
 ---
 

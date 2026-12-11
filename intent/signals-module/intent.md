@@ -54,8 +54,9 @@ The signals module runs from its own repository on the VDS, in its own process
 with its own memory cap and its own database schema, is registered in GxG Hub
 as an MCP connector, and for the three pilot tenants:
 
-- collects through Apify and Telegram (the Telegram service through Hub), on
-  the default schedule: Telegram once per hour, other sources once every
+- collects broadly through Apify across all sources (LinkedIn, Reddit,
+  YouTube, Google, Threads, Facebook and others), not only Reddit and Google,
+  plus Telegram (the Telegram service through Hub), on the default schedule: Telegram once per hour, other sources once every
   6 hours;
 - turns every collected item into one unified card (hard core, flexible JSON,
   raw original), stored once and deleted with its raw original after 14 days;
@@ -63,9 +64,13 @@ as an MCP connector, and for the three pilot tenants:
   profiles, in a Mastra workflow inside the module, after a cheap pre-filter;
 - lets workers take scored cards through `signals.cards.query` and report
   reactions;
+- offers enrichment as a side station: one on-demand trip per entity, called
+  by a worker or the scoring workflow, written into a shared entity card with
+  its fetch date;
 - refuses in code any paid call that does not fit a budget;
 - shows per tenant, through `signals.stats.get`, spend against budget and the
-  pilot metric: the share of high-scored cards that workers took into work.
+  pilot metric: the share of high-scored cards that workers took into work,
+  with the "high score" threshold fixed in the module spec before the pilot.
 
 ## Done criterion
 
@@ -83,19 +88,23 @@ repository:
    worker goes through Hub and appears in the Hub audit; the module's database
    role cannot read any other module's schema.
 4. **Pilot run.** Over one continuous pilot window collection ran on the
-   default schedule for all three tenants, cards were scored, and at least one
+   default schedule for all three tenants across every source enabled for the
+   pilot (Apify sources beyond Reddit and Google, plus Telegram), cards were
+   scored, and at least one
    worker per tenant took cards through `signals.cards.query` and reported
    reactions.
 5. **Budgets held in code.** The ledger for the window shows collection at most
    50 USD per month in total (GXG 37.50, Reverse 6.25, Epstein 6.25), scoring at
-   most 30 USD per month, enrichment at most 10 USD per month with a per-call
+   most 30 USD per month as one global cap (its tenant split is not set),
+   enrichment at most 10 USD per month with a per-call
    cap; a test proves a call over a budget or cap is refused.
 6. **Retention.** No card or raw original is older than 14 days; statistics
    rows older than 4 months are gone; a retention test passes.
 7. **Tenant isolation.** Tests prove a tenant cannot read another tenant's
    profiles, scores, reactions, keywords, budgets, statistics or raw originals,
    and that tenant identity comes from the Hub caller.
-8. **Metric reported** per tenant for the window.
+8. **Metric reported** per tenant for the window, using the "high score"
+   threshold fixed in the module spec before the window started.
 9. **Old path off.** The old monolith's signal collection, scoring and action
    workers process no runs; row 8 of the decomposition inventory points to the
    module with this evidence. Removal of the old code is a separate owner yes.
@@ -103,8 +112,9 @@ repository:
 ## Non-goals
 
 - Hub gets no signals logic, no card store and no scoring.
-- Mastra does not become the system center; no other module is required to
-  use it.
+- Mastra does not become the system center. Our pilot workers are built on
+  Mastra (draft D5), but a module in another stack, such as the Python
+  Telegram service, is not required to use it.
 - No action candidates, hypotheses, approvals of effects or outcomes in the
   module: they belong to workers and to Hub's approval path.
 - No admin UI of the module's own; control is the set of Hub tools. Pages in
