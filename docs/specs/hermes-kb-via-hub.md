@@ -278,46 +278,63 @@ check do not change.
 - **Grants**, columns only:
   - `kb.entities`:
     - `INSERT(workspace_id, entity_type_id, title, summary, body_md, status, data, provenance)`;
-    - `UPDATE(title, summary, body_md, status, data, provenance, archived_at)`;
-    - `SELECT(id, workspace_id, entity_type_id, status, archived_at)`;
+    - `UPDATE(title, summary, body_md, status, data, provenance)`: no
+      `archived_at`. Only the guard trigger sets it, so a client that names it
+      in `SET` gets `permission denied`;
+    - `SELECT(id, workspace_id, entity_type_id, status, archived_at, data, provenance)`;
     - `DELETE`.
   - `kb.entity_types`: `SELECT(id, workspace_id, key, is_active, is_versioned)`.
-  - Correction approved by the lead on 2026-12-11 during build task 1:
-    `SELECT(data, provenance)` on `kb.entities` (the `data_merge` and
-    provenance updates read them) and `UPDATE(entity_id)` on
-    `gxg_kb.write_journal` (the journal row is written before the entity id
-    exists). Both are in the exact set that `/readyz` checks.
+  - `gxg_kb.write_journal`: `UPDATE(entity_id)` (the journal row is written
+    before the entity id exists; correction approved by the lead on
+    2026-12-11 during build task 1, in the exact set that `/readyz` checks).
   - `kb.entity_versions`: `INSERT` on the trigger's columns.
   - `USAGE` on `kb.entities_id_seq` and `kb.entity_versions_id_seq`.
   - `gxg_kb.write_journal`: `INSERT, SELECT`.
   - Nothing on taxonomy, relations, embeddings, profiles, feedback or `public`.
 - **RLS for the role** (workspace = `SET LOCAL gxg.workspace_id`, same as the
-  reader):
-  - `INSERT WITH CHECK (workspace matches AND status IN ('draft','enriched') AND archived_at IS NULL)`;
-  - `UPDATE USING (workspace matches)` and `WITH CHECK (workspace matches AND
-    status <> 'published' unless the row was already published)`; a `BEFORE
-    UPDATE` trigger owned by `postgres` sets `archived_at = now()` when the
-    status becomes `archived`, clears it otherwise, and refuses any
-    client-set `archived_at`, and on a published row lets only `data` and
-    `provenance` change;
-  - `DELETE USING (workspace matches AND status = 'archived' AND archived_at < now() - interval '30 days')`.
-    Because the database sets `archived_at`, even a compromised service can
-    delete only rows that were archived more than 30 days ago (found by the
-    design review: a workspace-only UPDATE check would allow backdating).
+  reader). RLS checks only the new row, so it holds no rule about how a row
+  changes:
+  - `INSERT WITH CHECK (workspace matches AND status IN ('draft','enriched'))`.
+    `archived_at` is not in the `INSERT` grant, so it is always `NULL`;
+  - `UPDATE USING (workspace matches) WITH CHECK (workspace matches)`;
+  - `DELETE USING (workspace matches AND status = 'archived' AND archived_at < now() - interval '30 days')`;
   - `SELECT USING (workspace matches)`.
+- **Guard trigger** `trg_entities_gxg_writer_guard`: `BEFORE UPDATE ON
+  kb.entities FOR EACH ROW`. It runs the function
+  `gxg_kb.entities_writer_guard()`, which is owned by `postgres`. The function
+  is **not** SECURITY DEFINER, so `current_user` is the caller, and it sets
+  `search_path = ''`. It does nothing unless
+  `current_user = 'gxg_kb_writer'`, so the other KB clients are unchanged
+  during the migration. For the writer it does this:
+  1. If `NEW.status = 'published'` and `OLD.status <> 'published'`, it refuses.
+     The writer cannot publish.
+  2. If `OLD.status = 'published'`, it refuses any change to `title`,
+     `summary`, `body_md` or `status`. Only `data` and `provenance` may change.
+  3. It sets `archived_at` itself:
+     - `now()` when the status becomes `archived`;
+     - `OLD.archived_at` when the row stays `archived`, so a later
+       `data_merge` does not restart the 30 days;
+     - `NULL` for any other status.
+  Each refusal raises SQLSTATE `42501` with the message prefix
+  `gxg_kb_writer_guard:`. `execute` maps it to `reject`. The trigger order
+  with the existing `trg_entities_*` triggers does not matter: a refusal
+  aborts the statement, and no other trigger reads `archived_at`.
+  So the database alone decides when a row was archived. With the 30-day
+  `DELETE` policy, even a compromised service can delete only rows that it,
+  or a person, archived more than 30 days ago.
+  `gxg_kb_writer.sql` creates the function and the trigger (idempotent:
+  `CREATE OR REPLACE`, `DROP TRIGGER IF EXISTS`) and runs
+  `REVOKE ALL ON FUNCTION gxg_kb.entities_writer_guard() FROM PUBLIC`.
+  A trigger does not need the caller's `EXECUTE`.
 - **Bounded by `/readyz`:** with writes on, `/readyz` runs `SQL_WRITE_PATHS`
   as the writer. The result must **equal** a fixed expected set. Any extra
   path or attribute makes the service not ready (`kb_writer_extra_path: …`),
-  and so does a missing one. It also needs the executor JWKS and a
-  reachable Approval Service (MCC-09).
+  and so does a missing one. `/readyz` also checks that
+  `trg_entities_gxg_writer_guard` exists on `kb.entities` and is enabled
+  (`pg_trigger.tgenabled = 'O'`); if not, it reports `kb_writer_guard_missing`.
+  It also needs the executor JWKS and a reachable Approval Service (MCC-09).
 - **Bounded by tests:** `tests/test_role.py` covers the writer on PG16 with
-  `kb-schema.sql`:
-  - the expected set;
-  - a refused `INSERT` of `published`;
-  - a refused `DELETE` of a fresh or non-archived row;
-  - a refused write to taxonomy or profiles;
-  - a refused cross-workspace write;
-  - the file runs twice.
+  `kb-schema.sql`, as listed in W-8.
 
 ### 8.5. Facade (propose) vs connector (execute)
 
@@ -338,10 +355,15 @@ check do not change.
     3. **Create:** resolve `entity_type_id` by `(workspace, key, is_active)`.
        A missing type gives `reject`. The provenance is set by the server:
        `{source_ref, gxg_intent: intent_id, requester: claims.req}`.
-    4. **Update:** `UPDATE … WHERE id = $doc AND workspace_id = ws AND entity_type_id = <type of collection>`.
-       - On a `published` row only `data_merge` is allowed. Any other patch
-         field gives `reject`.
-       - `archived` sets `archived_at = now()`. Any other status sets it to `NULL`.
+    4. **Update:** `UPDATE kb.entities SET <patch columns> WHERE id = $doc AND workspace_id = ws AND entity_type_id = <type of collection> RETURNING id`.
+       - The `SET` list holds only `title`, `summary`, `body_md`, `status`,
+         `data` (merged with `data_merge`) and `provenance`. It never names
+         `archived_at`: the guard trigger sets it from the status change (8.4).
+       - On a `published` row the service rejects any patch field other than
+         `data_merge` before the query, as a fast path. The trigger refuses the
+         same change if the service check is wrong. A trigger refusal
+         (`42501`, `gxg_kb_writer_guard:`) gives `reject`, and the transaction,
+         journal row included, is rolled back.
        - Zero rows gives `reject`, which is the same for a missing document
          and one in another collection.
     5. The journal `entity_id` is filled in, then commit.
@@ -439,11 +461,12 @@ reviewer under GR-10):
 | Asset | Entry point | Abuse case | Control |
 | --- | --- | --- | --- |
 | KB content | Prompt injection in an ingested email | Mass create or overwrite | Propose grant per collection; quota 30–120/h + AP-07 alert; versions snapshot; no publish path |
-| Published content | Curator update | Rewrite what readers trust | Published rows accept only `data_merge` (W-7); `INSERT` cannot publish (RLS) |
-| KB rows | Agent | Hard delete | No delete tool; RLS lets DELETE hit only rows archived >30 days; the database, not the client, sets `archived_at` |
+| Published content | Curator update | Publish a draft, or rewrite what readers trust | The guard trigger refuses `→ published` and any content or status change on a published row (W-7, W-8); `INSERT` cannot publish (RLS) |
+| KB rows | Agent or compromised service | Hard delete, including backdating `archived_at` so a fresh archive deletes at once | No delete tool; no `UPDATE(archived_at)` grant; the guard trigger alone sets `archived_at`; RLS lets DELETE hit only rows archived more than 30 days ago |
 | Writer credential | Service env | Use outside the service | Column grants, RLS by workspace, no BYPASSRLS, `/readyz` exact-set check, CONNECTION LIMIT |
 | Execute endpoint | Internal network | Forged execute | Kit EFF-18: executor svc JWT, exec token, args hash, grant still valid, dispatch CAS + kill switch |
 | Other agents | Reader principals | Call a write tool | Not in their virtual server, PDP has no rule, grant lacks `propose` → `not_found` |
+| Early deletion before step 12 | Legacy `service_role` (Hermes, `kb-access`) | Backdate `archived_at` so module retention deletes early | Retention stays `KB_RETENTION_ENABLED=off` (dry run) until step 12 removes and rotates that key |
 | Tenant isolation | Service bug | Write to other workspace | `SET LOCAL gxg.workspace_id` + RLS WITH CHECK |
 
 ### 8.11. Criteria (first build task unless marked)
@@ -457,7 +480,7 @@ reviewer under GR-10):
 | W-5 | Execute twice with the same `intent_id` → one row, second result `duplicate` with the same entity id; `reconcile` finds it | Integration (PG16) |
 | W-6 | Update of a document of another collection or workspace, or a missing one → `reject`, nothing changed, same answer | Integration (PG16) |
 | W-7 | On a published document, content patch → `reject`; `data_merge` succeeds and a version snapshot exists | Integration (PG16) |
-| W-8 | `gxg_kb_writer.sql` is idempotent; the role can do exactly the 8.4 set; INSERT `published`, DELETE of a fresh/non-archived row, any write to taxonomy/profiles/feedback, cross-workspace writes, an UPDATE to `published`, a backdated `archived_at`, and archive followed by an immediate DELETE are refused by the database | Integration (PG16, `test_role.py`) |
+| W-8 | `gxg_kb_writer.sql` is idempotent; the role can do exactly the 8.4 set. The database refuses all of these: INSERT of `published`; DELETE of a fresh or non-archived row; any write to taxonomy, profiles or feedback; cross-workspace writes; `SET archived_at` (`permission denied`); an UPDATE from draft to `published`; a title, summary, body or status change on a published row; archive followed by an immediate DELETE. Archiving sets `archived_at` to the transaction time; a later `data_merge` on the archived row keeps it; unarchiving clears it; a `service_role` update is not affected by the trigger | Integration (PG16, `test_role.py`) |
 | W-9 | `/readyz` is not ready when the writer has any extra or missing privilege, or JWKS/Approval is unreachable, with `KB_WRITES=on`; with `off` it equals today's behaviour | Integration |
 | W-10 | Retention: dry run deletes nothing and reports counts; enabled deletes only archived rows older than the days, at most `max`, one audit line; `KB_RETENTION_DAYS < 30` refused at start | Integration (PG16) |
 | W-11 | `tools.py` does not import the writer; MCP port has no writer pool | Unit (static) |
@@ -495,8 +518,8 @@ explicit yes before it runs.
 | 5 | Hermes: `gxg-hub` MCP entry (bearer from env, value never in git) and read skills rewritten to Hub, no Supabase fallback (H-3, H-4) | Hermes | builder, code review, security review, QA | 3, 4 | merge, then restart |
 | 6 | Owner check "top 3 for AI" through Hub with audit line (H-5), then 7-day observation that direct read paths stay unused | live | owner + QA | 5 | owner does it |
 | 7 | Hub grants PR, write side: profile `kb-writer` for Hermes (`propose` grant on Q4 collections, PDP rule, allow-list, `kb` registry entry, quota Q2, ADR-0006 amendment) | GxG-hub | builder, code review, security review | 1 merged, 2 (Q4), owner answers Q2 and Q4 | merge |
-| 8 | Operations: apply `gxg_kb_writer.sql`, place the writer and executor secrets (never by voice), deploy the module with `KB_WRITES=on`, retention cron in dry run, then enabled (Q3) | Railway, Supabase | release / owner | 1, 7 | yes per step |
-| 9 | Hermes writes moved to `propose` with idempotency keys (`kb-add`, `kb-friend-email`, curator); Hermes retention cron stops after the module job ran; `gxg-kb` / `GXG_KB_MCP_URL` removed; evidence that Hermes reads and writes through Hub (audit lines for search and propose, intents executed) | Hermes | builder, code review, security review, QA | 6, 8 | merge, then restart |
+| 8 | Operations: apply `gxg_kb_writer.sql`, place the writer and executor secrets (never by voice), deploy the module with `KB_WRITES=on`, retention cron in dry run; enabled (Q3) only in task 12's window, after the legacy key is gone (threat "Early deletion before step 12") | Railway, Supabase | release / owner | 1, 7 | yes per step |
+| 9 | Hermes writes moved to `propose` with idempotency keys (`kb-add`, `kb-friend-email`, curator); Hermes' retention cron keeps running until task 12, which stops it and enables the module job in the same window; `gxg-kb` / `GXG_KB_MCP_URL` removed; evidence that Hermes reads and writes through Hub (audit lines for search and propose, intents executed) | Hermes | builder, code review, security review, QA | 6, 8 | merge, then restart |
 | 10 | Close cutover Part A as superseded for Hermes (the bridge stays for Mastra M5 only) | home-coding records | lead | none | yes (cancels a plan the owner approved) |
 | 11 | Holder inventory for the Supabase service-role key and management token (kb-access, Mastra, admin portal, Hermes) and a rotation plan with one window | all holders (read-only) | info / security | owner's date 2026-12-18 (rotation postponed on 2026-12-11; no inventory before then) | no |
 | 12 | **LAST, separate:** switch off Hermes' direct Supabase access: remove the five env names, direct calls and backups holding them, rotate the service-role key and management token in one window for all holders (H-6) | Hermes, Supabase, all holders | release + owner | 9 verified, 11 | **explicit yes for this exact action** |
