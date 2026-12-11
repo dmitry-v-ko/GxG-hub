@@ -108,6 +108,7 @@ services:
       LOG_LEVEL: INFO
       TS_HOSTNAME: gxg-gateway
       TS_TAGS: tag:gateway
+      TS_DEBUG_MTU: "1240"  # as gateway-ui: at the default 1280 large responses on 8443 (the admin UI's static files) stall
       GXG_SELF_HOSTS: "1"  # APP_DOMAIN's host -> own private address: the SSRF policy resolves the OAuth redirect URI
       # 443 (tag:agent, SEC-26): virtual servers only. /rpc, the global /mcp and /sse are not published there: they
       # bypass the agent's tool set and /rpc the MEDIUM rate tier (owner decision 2026-11-26: close /rpc to agents).
