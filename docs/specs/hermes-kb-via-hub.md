@@ -86,8 +86,9 @@ part the owner checks.
 
 ## 4. Migration steps
 
-Every step is reversible except step 8. Steps 3, 5, 7 and 8 change a running
-system, and each needs the owner's yes for the exact action.
+Every step is reversible except step 8 and the module retention job of step 7,
+which hard-deletes archived rows (recovery only from the Supabase backup).
+Steps 3, 5, 7 and 8 change a running system, and each needs the owner's yes for the exact action.
 
 1. **Inventory (read-only).** List Hermes' direct Supabase users: env names,
    skills, scripts, cron jobs, KB Browser. List the KB collections Hermes reads
@@ -103,7 +104,7 @@ system, and each needs the owner's yes for the exact action.
 4. **Hermes MCP entry (Hermes repo).** Add server `gxg-hub`: the gateway virtual
    server URL, with a bearer from env `GXG_HUB_TOKEN`. The value lives only in
    the `/srv/hermes` env files. Use the gateway-override mechanism described in
-   Part A, not YAML edits. The old paths stay.
+   the old cutover plan, not YAML edits. The old paths stay.
 5. **Switch the reads (owner yes).** Rewrite the read skills (`kb-search`, any
    read in `kb-curator` and `kb-triage`) to call `kb.documents.search/get` and
    `kb.context.get` through `gxg-hub`. No runtime fallback to Supabase, because
@@ -127,7 +128,7 @@ system, and each needs the owner's yes for the exact action.
    keys; unverified). The same key is held by Railway `kb-access`, Mastra and
    the admin portal, so rotation needs an inventory of its holders and one
    window to update them all. This ties in with the exposed-key rotation the
-   owner postponed to 2026-12-11.
+   owner postponed to 2026-12-18.
 
 **Rollback.** Steps 2–5 and 7: revert the PR or the env line and restart Hermes.
 The old paths stay intact until step 8. Target: Hermes answers from the old
@@ -191,7 +192,7 @@ Why:
 `execute` is never an MCP tool (`deny:agents-never-execute` stays).
 
 **Consequence for the plan:** no "read-only MCP" build task. Hermes' safe first
-step is the profile it already has. The approved plan's task 2 (grants PR) only
+step is the profile it already has. Task 3 of section 9 (grants PR) only
 makes the read collections explicit. Writing is switched on for Hermes by one
 later GxG-hub PR (grant, PDP and allow-list), after the module write path ships.
 Every other agent stays `kb-reader` unless it is granted more.
@@ -293,10 +294,16 @@ check do not change.
 - **RLS for the role** (workspace = `SET LOCAL gxg.workspace_id`, same as the
   reader):
   - `INSERT WITH CHECK (workspace matches AND status IN ('draft','enriched') AND archived_at IS NULL)`;
-  - `UPDATE USING/CHECK (workspace matches)`;
+  - `UPDATE USING (workspace matches)` and `WITH CHECK (workspace matches AND
+    status <> 'published' unless the row was already published)`; a `BEFORE
+    UPDATE` trigger owned by `postgres` sets `archived_at = now()` when the
+    status becomes `archived`, clears it otherwise, and refuses any
+    client-set `archived_at`, and on a published row lets only `data` and
+    `provenance` change;
   - `DELETE USING (workspace matches AND status = 'archived' AND archived_at < now() - interval '30 days')`.
-    So even a compromised service can delete only rows archived more than 30
-    days ago.
+    Because the database sets `archived_at`, even a compromised service can
+    delete only rows that were archived more than 30 days ago (found by the
+    design review: a workspace-only UPDATE check would allow backdating).
   - `SELECT USING (workspace matches)`.
 - **Bounded by `/readyz`:** with writes on, `/readyz` runs `SQL_WRITE_PATHS`
   as the writer. The result must **equal** a fixed expected set. Any extra
@@ -433,7 +440,7 @@ reviewer under GR-10):
 | --- | --- | --- | --- |
 | KB content | Prompt injection in an ingested email | Mass create or overwrite | Propose grant per collection; quota 30–120/h + AP-07 alert; versions snapshot; no publish path |
 | Published content | Curator update | Rewrite what readers trust | Published rows accept only `data_merge` (W-7); `INSERT` cannot publish (RLS) |
-| KB rows | Agent | Hard delete | No delete tool; RLS lets DELETE hit only rows archived >30 days |
+| KB rows | Agent | Hard delete | No delete tool; RLS lets DELETE hit only rows archived >30 days; the database, not the client, sets `archived_at` |
 | Writer credential | Service env | Use outside the service | Column grants, RLS by workspace, no BYPASSRLS, `/readyz` exact-set check, CONNECTION LIMIT |
 | Execute endpoint | Internal network | Forged execute | Kit EFF-18: executor svc JWT, exec token, args hash, grant still valid, dispatch CAS + kill switch |
 | Other agents | Reader principals | Call a write tool | Not in their virtual server, PDP has no rule, grant lacks `propose` → `not_found` |
@@ -450,7 +457,7 @@ reviewer under GR-10):
 | W-5 | Execute twice with the same `intent_id` → one row, second result `duplicate` with the same entity id; `reconcile` finds it | Integration (PG16) |
 | W-6 | Update of a document of another collection or workspace, or a missing one → `reject`, nothing changed, same answer | Integration (PG16) |
 | W-7 | On a published document, content patch → `reject`; `data_merge` succeeds and a version snapshot exists | Integration (PG16) |
-| W-8 | `gxg_kb_writer.sql` is idempotent; the role can do exactly the 8.4 set; INSERT `published`, DELETE of a fresh/non-archived row, any write to taxonomy/profiles/feedback, cross-workspace writes are refused by the database | Integration (PG16, `test_role.py`) |
+| W-8 | `gxg_kb_writer.sql` is idempotent; the role can do exactly the 8.4 set; INSERT `published`, DELETE of a fresh/non-archived row, any write to taxonomy/profiles/feedback, cross-workspace writes, an UPDATE to `published`, a backdated `archived_at`, and archive followed by an immediate DELETE are refused by the database | Integration (PG16, `test_role.py`) |
 | W-9 | `/readyz` is not ready when the writer has any extra or missing privilege, or JWKS/Approval is unreachable, with `KB_WRITES=on`; with `off` it equals today's behaviour | Integration |
 | W-10 | Retention: dry run deletes nothing and reports counts; enabled deletes only archived rows older than the days, at most `max`, one audit line; `KB_RETENTION_DAYS < 30` refused at start | Integration (PG16) |
 | W-11 | `tools.py` does not import the writer; MCP port has no writer pool | Unit (static) |
@@ -487,10 +494,10 @@ explicit yes before it runs.
 | 4 | Tailnet tag `tag:agent` for the VDS Hermes node, ACL tests | tailnet | operator | 2, 3 | yes (identity change) |
 | 5 | Hermes: `gxg-hub` MCP entry (bearer from env, value never in git) and read skills rewritten to Hub, no Supabase fallback (H-3, H-4) | Hermes | builder, code review, security review, QA | 3, 4 | merge, then restart |
 | 6 | Owner check "top 3 for AI" through Hub with audit line (H-5), then 7-day observation that direct read paths stay unused | live | owner + QA | 5 | owner does it |
-| 7 | Hub grants PR, write side: profile `kb-writer` for Hermes (`propose` grant on Q4 collections, PDP rule, allow-list, `kb` registry entry, quota Q2, ADR-0006 amendment) | GxG-hub | builder, code review, security review | 1 merged | merge |
+| 7 | Hub grants PR, write side: profile `kb-writer` for Hermes (`propose` grant on Q4 collections, PDP rule, allow-list, `kb` registry entry, quota Q2, ADR-0006 amendment) | GxG-hub | builder, code review, security review | 1 merged, 2 (Q4), owner answers Q2 and Q4 | merge |
 | 8 | Operations: apply `gxg_kb_writer.sql`, place the writer and executor secrets (never by voice), deploy the module with `KB_WRITES=on`, retention cron in dry run, then enabled (Q3) | Railway, Supabase | release / owner | 1, 7 | yes per step |
 | 9 | Hermes writes moved to `propose` with idempotency keys (`kb-add`, `kb-friend-email`, curator); Hermes retention cron stops after the module job ran; `gxg-kb` / `GXG_KB_MCP_URL` removed; evidence that Hermes reads and writes through Hub (audit lines for search and propose, intents executed) | Hermes | builder, code review, security review, QA | 6, 8 | merge, then restart |
-| 10 | Close cutover Part A as superseded for Hermes (the bridge stays for Mastra M5 only) | home-coding records | lead | none | no (record only) |
+| 10 | Close cutover Part A as superseded for Hermes (the bridge stays for Mastra M5 only) | home-coding records | lead | none | yes (cancels a plan the owner approved) |
 | 11 | Holder inventory for the Supabase service-role key and management token (kb-access, Mastra, admin portal, Hermes) and a rotation plan with one window | all holders (read-only) | info / security | owner's date 2026-12-18 (rotation postponed on 2026-12-11; no inventory before then) | no |
 | 12 | **LAST, separate:** switch off Hermes' direct Supabase access: remove the five env names, direct calls and backups holding them, rotate the service-role key and management token in one window for all holders (H-6) | Hermes, Supabase, all holders | release + owner | 9 verified, 11 | **explicit yes for this exact action** |
 
