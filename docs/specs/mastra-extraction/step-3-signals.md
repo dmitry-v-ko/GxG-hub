@@ -6,6 +6,11 @@ rows 8 and 21 of its inventory. Contains a **CUTOVER** (old schedules off,
 new on) and an **IRREVERSIBLE** data/schema migration. Each needs its own owner
 yes for the exact action and date.
 
+**Superseded in part (owner decision of 2026-12-11).** Scoring moves into the
+Signals module, running on Mastra inside it; the collection-data migration is
+reopened. The [signals module concept](../signals-module/concept.md#7-what-this-document-changes-in-earlier-documents)
+lists exactly which statements below it replaces; the rest of this spec stands.
+
 **Role.** Signals is a narrow pipe: collect through Hub → normalize →
 deduplicate → store → offer read access. Scoring, hypotheses, ActionCandidates,
 action dispatch, Outcomes and feedback belong to the analyst role (step 4). This
