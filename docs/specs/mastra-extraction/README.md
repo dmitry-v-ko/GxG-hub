@@ -94,6 +94,9 @@ machine other than the VDS, and one restore drill with matching counts.
 
 ## Signals role: resolution of the conflict
 
+**Superseded in part (owner decision of 2026-12-11):** scoring belongs to the
+Signals module; see the [signals module concept](../signals-module/concept.md#7-what-this-document-changes-in-earlier-documents).
+
 [service-integration-v1](../service-integration-v1.md#signal-intelligence)
 describes Signals as a business service and orchestrator that scores signals,
 creates ActionCandidates and drives effects to an Outcome. The
