@@ -451,8 +451,8 @@ reviewer under GR-10):
 - **Operations:** the owner applies `gxg_kb_writer.sql`, sets the secrets and
   starts the retention cron.
 - **Hermes:** the `kb-add`, `kb-friend-email` and `kb-curator` writes move to
-  `propose` with keys. The Hermes retention cron stops only after the module
-  job has run.
+  `propose` with keys. The Hermes retention cron stops in task 12's window,
+  when the module job is enabled.
 - **Out of scope for v1:** relations, tags, publish, media and profiles. They
   follow the same pattern later.
 
