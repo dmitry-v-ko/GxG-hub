@@ -282,8 +282,8 @@ reused. The queue and schedules stay outside Mastra.
 - [Concept §3.1](concept.md#31-components) "Settings agent" and Mastra
   scheduler: replaced by the pipeline agent outside the module plus the code
   governor inside it.
-- Concept A2 "Mastra inside the module": optional in the first version
-  (owner question 3).
+- Concept A2 "Mastra inside the module": kept for scoring only (owner,
+  question 3); schedules and the queue are not on Mastra.
 - Concept §3.5 control tools: narrowed to the six tools of section 5 for the
   first version.
 
