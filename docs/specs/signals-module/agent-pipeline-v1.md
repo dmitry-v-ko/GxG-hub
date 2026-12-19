@@ -825,25 +825,77 @@ action.
   point; the old code review marked most of it "drop", so it is re-checked
   once the boundaries are set.
 
-### 16.2 Shape (draft)
+### 16.2 Fishbone flow (owner, 2026-12-19)
+
+One warehouse per tenant, one flow, many independent branches:
 
 ```text
-scores (passed) ──► ActionRules (core): which action candidates a card creates
-                     │
-                     ▼
-               action_candidates ──► agent or worker takes one
-                                         │ read-only actions: done in the module
-                                         │ effects: Hub propose ─► approval ─► Executor
-                                         ▼
-                                    outcome (taken / rejected / done) ──► reactions feed (section 14)
+ Reddit ─┐                                                    ┌─ branch: Marketer
+ LinkedIn┼─► collection ─► tenant warehouse ═══ spine ════════╪══►  profile "ICP pain" ≥ 7 ─► Marketer pulls ─► actions: post idea, reply draft
+ Telegram┘   (bindings)    (one card per item, dedupe)        ├─ branch: Sales
+                                                              │      profile "buying intent" ≥ 8 ─► Sales pulls ─► actions: CRM lead (Hub propose)
+                                                              └─ branch: Research
+                                                                     profile "market trend" ≥ 6 ─► Research pulls ─► actions: weekly digest
 ```
+
+- **Spine.** Cards from all sources of the tenant enter one warehouse and one
+  flow.
+- **Scoring, independent per profile.** Each card is scored separately for
+  every profile of every consumer of the tenant: one job and one `scores` row
+  per (card, profile). One profile's failure or slowness does not block the
+  others.
+- **Branches.** A consumer (worker such as Marketer) subscribes with its
+  profile and threshold. A card that passes enters that consumer's branch;
+  the same card can enter several branches.
+- **Pull.** Each consumer takes its branch through
+  `signals.cards.query(profile, cursor)`; the cursor delivers each card once
+  per consumer. Nobody pushes cards into a consumer.
+- **Actions per branch.** Each consumer has its own actions; an action in one
+  branch never affects another. Effects go through Hub `propose` (16.1).
+
+### 16.3 Boundaries: scoring, delivery, actions, and where Mastra sits
+
+| Area | Owns | Lives in | Mastra |
+| --- | --- | --- | --- |
+| **Scoring** | (card, profile) jobs, pre-check, model call, post-check, `scores` row | signals module: core rules + `ScoringPort` | **Yes**: `mastra-scoring` adapter only (section 11.4) |
+| **Delivery** | subscriptions (consumer, profile, threshold), branch items, per-consumer cursor, `signals.cards.query`, reactions | signals module: core + application, Hub tool | No |
+| **Actions** | what a consumer does with its card: which actions, their order, retries, outcome | the consumer (its own module or Mastra workflow); the module stores only action candidates and outcomes reported back | **Yes, on the consumer side**: an action workflow per consumer, effects only through Hub |
+
+The module's core decides only "this card passed this profile's threshold for
+this consumer". It does not know what an action does; a consumer does not
+know how scoring works. Hexagonal check: delivery reads scores through
+`StorePort`; actions reach the module only through Hub tools.
+
+### 16.4 Matching the first version (`signal_v12`) and reuse
+
+The fishbone is the mechanism v12 runs in production today (five workers
+every minute, section "Reuse"): profile worker → profile workflow projector →
+tenant workflow worker. Reused as is, renamed to the new terms:
+
+| v12 piece (`gxg_agents_v2` main `0553768`) | What it does | Becomes |
+| --- | --- | --- |
+| `application/profile-worker.ts` (`ProfileWorker`) | claims source items and evaluates them per profile with a lease | scoring job per (card, profile) |
+| `application/profile-workflow-projector-worker.ts`, `application/project-actions.ts` (`ProjectActions`, eligibility rules) | after a score, projects one idempotent action candidate per selected published tenant workflow | projection of a passed card into each subscribed consumer's branch |
+| `application/tenant-workflow-worker.ts`, `application/run-action-workflow.ts` | claims an action candidate with lease and fencing token, runs its handler with an idempotency key, records deferred / failed / done | action execution inside a consumer branch, with outcome reported back |
+| `core/actions.ts` (`evaluateWorkflowEligibility`, `projectActionCandidates`) | pure eligibility and projection rules | core rules of delivery |
+| `adapters/postgres-workers.ts` | leases for all of the above | `QueuePort` adapter |
+| `workflows/signal-intelligence/signal-workers.ts` | Mastra schedules for the workers | replaced by the module's scheduler tick |
+
+Not taken: the target "scoring workflows" model of
+`docs/specs/domains/signal-intelligence/scoring-workflows.md` v0.4 (weighted
+filters, percentage ranges); its own status says it was never implemented,
+and the fishbone keeps one profile = one score. The old old-code review marked
+the profile/projector/tenant-workflow workers "drop"; this section reverses
+that for the three workers above, because the owner's fishbone is exactly
+their model.
 
 ### 16.3 Open questions for the owner
 
 1. Which actions are in scope first (for example: hand to Marketer, create a
    CRM lead in Twenty, draft a reply, notify in Telegram)?
-2. Does the module create action candidates itself, or only offer scored
-   cards and let workers decide (concept §1 A3 put actions with workers)?
+2. ~~Does the module create action candidates itself?~~ Settled by the
+   fishbone (16.2): the module puts passed cards into each consumer's
+   branch; the consumer pulls and decides its own actions.
 3. Which actions may run without the owner's approval, if any?
 4. Is an outcome fed back into the search tuning of section 14 as a fourth
    metric (for example "taken into work")?
