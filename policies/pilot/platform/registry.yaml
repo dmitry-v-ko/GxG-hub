@@ -21,3 +21,12 @@ services:
     public_keys: [ed25519:Pj7HFy2BgycCFFRnu2-O_Kw9a3csni2F6xHfbSgp_LY]  # kb.KB_SVC_PUBLIC_KEY (card 50, generated on the VDS hub stack)
     tenants: [t-pilot]
     internal_url: https://kb.railway.internal:8081  # execute port; TLS by its own CA that only names kb.railway.internal, trusted by the executor
+  # Landing engine (GxG-landings-engine, owner decision 2026-12-19: Hermes builds reVerse bundles through the Hub).
+  # It runs on hermes-eu-01, not in this Railway project. BOTH VALUES BELOW ARE PLACEHOLDERS, filled at the deploy
+  # with the owner's yes: the engine's service JWT public key and its execute URL. Until then no landing tool
+  # proposal can be made or executed (no one holds the placeholder's private key, .invalid never resolves).
+  - id: landing
+    kind: connector
+    public_keys: [ed25519:PLACEHOLDER_landing_svc_key_fill_at_deploy_]  # PLACEHOLDER: the engine's service public key
+    tenants: [t-pilot]
+    internal_url: https://landing-engine.placeholder.invalid:8081  # PLACEHOLDER: the engine's execute port (TLS)

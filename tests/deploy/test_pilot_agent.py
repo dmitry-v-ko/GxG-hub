@@ -6,6 +6,7 @@ import importlib.util
 import json
 from pathlib import Path
 
+import httpx
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -133,6 +134,61 @@ def test_hermes_gets_telegram_read_and_propose_effects_kb_and_gmail_read_only(mo
     prefixed = {f"tools.invoke.{gw}-t-pilot-{t.replace('.', '-').replace('_', '-')}" for t, gw in gateways.items()}
     original = {"tools.invoke." + t for t, gw in gateways.items() if gw != "gmail"}  # gmail: prefixed names only
     assert set(hermes["actions"]) == prefixed | original
+    assert not [a for a in hermes["actions"] if "landing" in a or "bundle" in a or "creative" in a]  # marketer's
+
+
+def test_the_marketer_gets_only_its_landing_tools_and_its_own_status(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GXG_AGENT", "marketer")
+    job = load_job()
+    gateways = {
+        "landing.catalog.list": "landing", "landing.page.propose_publish": "landing", "bundle.pairs.list": "landing",
+        "bundle.pair.create": "landing", "creative.image.render": "landing", "effects.status": "approval",
+    }  # fmt: skip
+    assert job.ALLOWED == set(gateways) and job.SUFFIX == "-marketer"  # type: ignore[attr-defined]
+    assert job.EMAIL == "marketer@t-pilot.agents.gxg.example.com"  # type: ignore[attr-defined]
+    assert "bundle.run.add" not in job.ALLOWED  # type: ignore[attr-defined]  # run results come only from a person
+    rules = json.loads((JOB.parent / "contextforge/unified_pdp.rules.json").read_text("utf-8"))
+    marketer = next(r for r in rules if r["id"] == "t-pilot.marketer")
+    assert marketer["conditions"] == {"subject.email": job.EMAIL}  # type: ignore[attr-defined]
+    prefixed = {f"tools.invoke.{gw}-t-pilot-{t.replace('.', '-').replace('_', '-')}" for t, gw in gateways.items()}
+    assert set(marketer["actions"]) == prefixed  # prefixed names only: no tool of another gateway with the same name
+
+
+LANDING_BEARER = "landing-gateway-bearer-MARKER"
+
+
+def test_the_landing_gateway_is_registered_only_with_its_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("GXG_LANDING_MCP", raising=False)
+    job = load_job()
+    assert "landing-t-pilot" not in job.GATEWAYS  # type: ignore[attr-defined]  # off Railway: no default
+    assert "auth_token" not in job.gateway_body("kb-t-pilot", "http://kb/mcp", "team")  # type: ignore[attr-defined]
+    monkeypatch.setenv("GXG_LANDING_MCP", "https://landing.example.test/mcp")
+    monkeypatch.setenv("GXG_LANDING_GATEWAY_TOKEN", LANDING_BEARER)
+    job = load_job()
+    assert job.GATEWAYS["landing-t-pilot"] == "https://landing.example.test/mcp"  # type: ignore[attr-defined]
+    body = job.gateway_body("landing-t-pilot", "https://landing.example.test/mcp", "team")  # type: ignore[attr-defined]
+    assert body["auth_type"] == "bearer" and body["auth_token"] == LANDING_BEARER  # tools/list needs the bearer
+    assert "auth_token" not in job.gateway_body("kb-t-pilot", "http://kb/mcp", "team")  # type: ignore[attr-defined]
+
+
+def test_the_landing_gateway_without_its_bearer_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GXG_LANDING_MCP", "https://landing.example.test/mcp")
+    monkeypatch.delenv("GXG_LANDING_GATEWAY_TOKEN", raising=False)
+    with pytest.raises(SystemExit, match="GXG_LANDING_GATEWAY_TOKEN"):
+        load_job()
+
+
+def test_an_api_error_never_carries_the_gateway_bearer(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GXG_LANDING_MCP", "https://landing.example.test/mcp")
+    monkeypatch.setenv("GXG_LANDING_GATEWAY_TOKEN", LANDING_BEARER)
+    job = load_job()
+    echo = httpx.MockTransport(lambda req: httpx.Response(422, text=req.content.decode()))  # echoes the body
+    api = job.Api("admin-token")  # type: ignore[attr-defined]
+    api.http = httpx.Client(base_url="http://cf.test", transport=echo)
+    body = job.gateway_body("landing-t-pilot", "https://landing.example.test/mcp", "team")  # type: ignore[attr-defined]
+    with pytest.raises(SystemExit) as err:
+        api("POST", "/v1/gateways", body)
+    assert LANDING_BEARER not in str(err.value) and "***" in str(err.value)
 
 
 def test_an_unknown_agent_name_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:

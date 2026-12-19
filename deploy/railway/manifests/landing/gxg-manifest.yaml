@@ -1,0 +1,59 @@
+# Copy of GxG-landings-engine gxg-manifest.yaml (PR #41 head a5dae20, JSON syntax is YAML 1.2) for the registry of the grants
+# bundle (AS-26); schemas/ copied from the same commit. Re-copy byte for byte if the engine PR changes before it merges.
+{
+  "connector": "landing",
+  "version": "1.0.0",
+  "contract": "gxg-mcp-connector/v1",
+  "tools": [
+    {
+      "name": "landing.catalog.list", "version": "1.0.0", "title": "List landing catalogue",
+      "effect_class": "read", "action": "read",
+      "resource": { "type": "client", "from_arg": "client_ref", "resolve": "backend" },
+      "input_schema": "schemas/landing-catalog.input.json", "output_schema": "schemas/landing-catalog.output.json",
+      "limits": { "timeout_s": 20, "max_results": 100, "max_bytes": 131072 }
+    },
+    {
+      "name": "landing.page.propose_publish", "version": "1.0.0", "title": "Publish landing pages",
+      "effect_class": "external_effect", "action": "propose",
+      "resource": { "type": "client", "from_arg": "client_ref", "resolve": "backend" },
+      "executes_via": "landing.page.execute", "dispatch_timeout_s": 180,
+      "input_schema": "schemas/landing-publish.input.json", "output_schema": "schemas/landing-publish.output.json",
+      "limits": { "timeout_s": 20, "max_bytes": 131072 },
+      "preview": { "title": "Publish landing pages", "fields": { "hypothesis": "Hypothesis", "variants": "Pages to publish" } }
+    },
+    {
+      "name": "bundle.pairs.list", "version": "1.0.0", "title": "List landing and creative pairs",
+      "effect_class": "read", "action": "read",
+      "resource": { "type": "client", "from_arg": "client_ref", "resolve": "backend" },
+      "input_schema": "schemas/bundle-pairs-list.input.json", "output_schema": "schemas/bundle-pairs-list.output.json",
+      "limits": { "timeout_s": 20, "max_results": 100, "max_bytes": 131072 }
+    },
+    {
+      "name": "bundle.pair.create", "version": "1.0.0", "title": "Save landing and creative pair",
+      "effect_class": "write_reversible", "action": "propose",
+      "resource": { "type": "client", "from_arg": "client_ref", "resolve": "backend" },
+      "executes_via": "bundle.pair.execute", "dispatch_timeout_s": 60,
+      "input_schema": "schemas/bundle-pair-create.input.json", "output_schema": "schemas/bundle-pair-create.output.json",
+      "limits": { "timeout_s": 20, "max_bytes": 131072 },
+      "preview": { "title": "Save landing and creative pair", "fields": { "hypothesis": "Hypothesis", "landing": "Landing", "creative": "Creative" } }
+    },
+    {
+      "name": "bundle.run.add", "version": "1.0.0", "title": "Record an ad run",
+      "effect_class": "write_reversible", "action": "propose",
+      "resource": { "type": "client", "from_arg": "client_ref", "resolve": "backend" },
+      "executes_via": "bundle.run.execute", "dispatch_timeout_s": 60,
+      "input_schema": "schemas/bundle-run-add.input.json", "output_schema": "schemas/bundle-run-add.output.json",
+      "limits": { "timeout_s": 20, "max_bytes": 131072 },
+      "preview": { "title": "Record an ad run", "fields": { "pair_id": "Pair", "results": "Results", "report_ref": "Report" } }
+    },
+    {
+      "name": "creative.image.render", "version": "1.0.0", "title": "Render and store an ad creative",
+      "effect_class": "write_reversible", "action": "propose",
+      "resource": { "type": "client", "from_arg": "client_ref", "resolve": "backend" },
+      "executes_via": "creative.image.execute", "dispatch_timeout_s": 60,
+      "input_schema": "schemas/creative-image-render.input.json", "output_schema": "schemas/creative-image-render.output.json",
+      "limits": { "timeout_s": 20, "max_bytes": 131072 },
+      "preview": { "title": "Render and store an ad creative", "fields": { "headline": "Headline", "subline": "Subline", "cta": "Button", "style": "Style" } }
+    }
+  ]
+}

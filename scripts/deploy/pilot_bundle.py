@@ -58,6 +58,8 @@ REGISTRY_KEYS = {
     "telegram": ("telegram", "TELEGRAM_SVC_PUBLIC_KEY"),
     "kb": ("kb", "KB_SVC_PUBLIC_KEY"),
 }
+# registry id -> host of a service outside this Railway project: --check cannot read its key, its deploy compares it
+OFF_RAILWAY = {"landing": "hermes-eu-01"}
 
 
 def public_key(seed_b64: str) -> str:
@@ -142,6 +144,9 @@ class Pilot:
         doc = yaml.safe_load((POLICIES / "platform/registry.yaml").read_text("utf-8"))
         ok = True
         for svc in doc["services"]:
+            if svc["id"] in OFF_RAILWAY:
+                self.out.say(f"SKIP registry {svc['id']}: key held on {OFF_RAILWAY[svc['id']]}, compared at its deploy")
+                continue
             owner, var = REGISTRY_KEYS.get(svc["id"], ("", ""))
             live = self.variables(owner).get(var) if owner else None
             good = bool(live) and svc["public_keys"] == [live]

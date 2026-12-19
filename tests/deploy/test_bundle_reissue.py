@@ -54,6 +54,8 @@ def test_a_run_of_the_job_reissues_a_fresh_bundle_for_every_consumer(capsys: pyt
     assert rd.main([], transport=mock, out=rd.Out()) == 0
     registry = yaml.safe_load((pb.POLICIES / "platform/registry.yaml").read_text("utf-8"))
     for svc in registry["services"]:  # the live keys are the ones the registry names (check_registry)
+        if svc["id"] in pb.OFF_RAILWAY:
+            continue
         owner, var = pb.REGISTRY_KEYS[svc["id"]]
         mock.by_name(owner)["vars"][var] = svc["public_keys"][0]
     seed = mock.by_name("bundle-signer")["vars"]["GXG_BUNDLE_SIGNING_KEY"]
@@ -64,6 +66,7 @@ def test_a_run_of_the_job_reissues_a_fresh_bundle_for_every_consumer(capsys: pyt
 
     seen = capsys.readouterr()
     assert seed not in seen.out + seen.err  # the key is used in memory only
+    assert "SKIP registry landing" in seen.out + seen.err  # off Railway: not compared, not a failure
     assert sorted(mock.deploys) == sorted(mock.sid(n) for n in pb.CONSUMERS)  # every reader is redeployed
     public = pb.public_key(seed)
     for name, (keys_var, _) in pb.CONSUMERS.items():

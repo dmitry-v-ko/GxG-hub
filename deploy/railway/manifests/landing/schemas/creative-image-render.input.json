@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["client_ref", "style", "headline", "idempotency_key"],
+  "properties": {
+    "client_ref": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "minLength": 1, "maxLength": 40 },
+    "style": { "enum": ["glow-violet-square-1"] },
+    "headline": { "type": "string", "minLength": 1, "maxLength": 70, "description": "Up to 4 lines; line breaks with \\n. Letters, digits, single spaces and basic punctuation only." },
+    "subline": { "type": "string", "maxLength": 110 },
+    "cta": { "type": "string", "maxLength": 24, "description": "Button text drawn in the image." },
+    "profile_version": { "type": "integer", "minimum": 1, "maximum": 1000000, "description": "Defaults to the latest client profile." },
+    "idempotency_key": { "type": "string", "minLength": 8, "maxLength": 256 },
+    "business_task_id": { "type": "string", "minLength": 1, "maxLength": 256 }
+  }
+}

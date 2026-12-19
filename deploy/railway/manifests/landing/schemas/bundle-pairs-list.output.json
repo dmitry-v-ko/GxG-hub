@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pairs", "truncated"],
+  "properties": {
+    "truncated": { "type": "boolean" },
+    "pairs": {
+      "type": "array", "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": ["pair_id", "hypothesis", "link", "landing", "creative", "runs"],
+        "properties": {
+          "pair_id": { "type": "string" },
+          "hypothesis": { "type": "string" },
+          "link": { "type": "string" },
+          "landing": { "type": "object" },
+          "creative": { "type": "object" },
+          "recorded_at": { "type": "string" },
+          "recorded_by": { "type": "string" },
+          "runs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["run_id", "platform"],
+              "properties": {
+                "run_id": { "type": "string" }, "platform": { "type": "string" }, "ad_ref": { "type": "string" },
+                "period_from": { "type": "string" }, "period_to": { "type": "string" }, "results": {},
+                "report_ref": { "type": "string" }, "recorded_at": { "type": "string" }, "recorded_by": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

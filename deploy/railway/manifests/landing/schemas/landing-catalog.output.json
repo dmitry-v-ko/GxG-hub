@@ -1,0 +1,9 @@
+{
+  "type": "object", "additionalProperties": false,
+  "required": ["catalogue_version", "layouts", "types"],
+  "properties": {
+    "catalogue_version": { "type": "string", "maxLength": 100 },
+    "layouts": { "type": "array", "maxItems": 100, "items": { "type": "object", "required": ["id", "sections_required", "sections_optional"], "properties": { "id": { "type": "string" }, "sections_required": { "type": "array", "items": { "type": "string" } }, "sections_optional": { "type": "array", "items": { "type": "string" } } } } },
+    "types": { "type": "array", "maxItems": 100, "items": { "type": "object", "required": ["type", "content_schema", "variants"], "properties": { "type": { "type": "string" }, "content_schema": { "type": "object" }, "variants": { "type": "array", "maxItems": 100, "items": { "type": "object", "required": ["id", "media_kinds", "options"], "properties": { "id": { "type": "string" }, "media_kinds": { "type": "array", "items": { "type": "string" } }, "options": { "type": "object" } } } } } } }
+  }
+}
