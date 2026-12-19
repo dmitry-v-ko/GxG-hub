@@ -892,7 +892,7 @@ their model.
 ### 16.5 Open questions for the owner
 
 1. ~~Which actions are in scope first?~~ Decided by the owner, 2026-12-19:
-   saving a content seed (16.6).
+   saving a content seed (16.6); then selecting interesting people (16.7).
 2. ~~Does the module create action candidates itself?~~ Settled by the
    fishbone (16.2): the module puts passed cards into each consumer's
    branch; the consumer pulls and decides its own actions.
@@ -933,6 +933,37 @@ content branch is saved as a **seed** for future material.
 - Saving a seed writes only to our own storage, changes nothing outside and
   costs nothing per call, so it runs without a per-item approval; it is still
   logged as an action outcome.
+
+### 16.7 Second action: select interesting people (owner, 2026-12-19)
+
+Next to content seeds (16.6), the first version selects interesting **people
+profiles**, for two separate goals, each with its own criteria:
+
+| Branch | Goal | Profile (selection criteria, plain text, owner-approved) | Needs enrichment |
+| --- | --- | --- | --- |
+| **Potential client** | A person who may buy | Target role (for example head of sales, CRO, founder) **and** target industry (for example B2B SaaS), plus signs of the problem we solve | Person card: role, company, industry (section 18), ordered by the agent when the card looks promising |
+| **Blogger** | An author worth commenting on | Large **and** relevant audience: followers above a threshold, topics that match ours, regular posting | Person card: followers, topics, post rate |
+
+- Each goal is its own branch with its own profile and threshold (section 16):
+  the two are scored independently and never mixed into one score.
+- **One card, several branches.** The same post can at the same time be a
+  content seed (16.6), point to its author as a potential client, and point
+  to its author as a blogger. Each branch works on its own; none waits for
+  another.
+- **Two-step selection inside a person branch.** First the post is scored for
+  the branch's profile from what the card already holds; if it passes, the
+  agent orders enrichment of the author (section 18, within budget, no
+  per-call approval); then the person is assessed against the full criteria
+  as a new evaluation that records the enrichment version.
+- **Result now:** a "selected person" outcome with the person card reference,
+  the criteria version, score and reason, reported back like any action
+  outcome (feeds section 14).
+- **Out of scope:** publishing comments, sending messages, adding people to
+  CRM or any other contact with people. Later such steps are effects through
+  Hub `propose` and approval (16.1).
+- **Open:** where selected profiles are stored (for example a list in S3 like
+  seeds, the CRM, or the person cards in the module) is not agreed yet; until
+  then the outcome lives only in the module's action records.
 
 ## 17. Earlier descriptions of signal search (found and used)
 
