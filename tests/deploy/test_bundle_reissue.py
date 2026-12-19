@@ -67,6 +67,7 @@ def test_a_run_of_the_job_reissues_a_fresh_bundle_for_every_consumer(capsys: pyt
     seen = capsys.readouterr()
     assert seed not in seen.out + seen.err  # the key is used in memory only
     assert "SKIP registry landing" in seen.out + seen.err  # off Railway: not compared, not a failure
+    assert "SKIP registry creative" in seen.out + seen.err
     assert sorted(mock.deploys) == sorted(mock.sid(n) for n in pb.CONSUMERS)  # every reader is redeployed
     public = pb.public_key(seed)
     for name, (keys_var, _) in pb.CONSUMERS.items():

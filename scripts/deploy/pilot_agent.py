@@ -31,7 +31,7 @@ from scripts.deploy import railway_deploy as rd
 
 VAULT = "pilot-agent"
 AGENT = os.environ.get("GXG_AGENT", "pilot")  # agent:t-pilot:<AGENT>; its token and ids are <AGENT>_AGENT_* in VAULT
-PREFIX = AGENT.upper()
+PREFIX = AGENT.upper().replace("-", "_")  # creative-engine -> CREATIVE_ENGINE_AGENT_*
 # The landing engine's MCP URL (it runs off Railway) and a reference to its gateway bearer in the vault: never read here.
 LANDING_VARS = (
     {
@@ -39,6 +39,15 @@ LANDING_VARS = (
         "GXG_LANDING_GATEWAY_TOKEN": "${{pilot-agent.LANDING_GATEWAY_TOKEN}}",
     }
     if os.environ.get("GXG_LANDING_MCP")
+    else {}
+)
+# The same for the creatives engine (its own service and gateway since 2026-12-19): its MCP URL and a vault reference.
+CREATIVE_VARS = (
+    {
+        "GXG_CREATIVE_MCP": os.environ["GXG_CREATIVE_MCP"],
+        "GXG_CREATIVE_GATEWAY_TOKEN": "${{pilot-agent.CREATIVE_GATEWAY_TOKEN}}",
+    }
+    if os.environ.get("GXG_CREATIVE_MCP")
     else {}
 )
 APPROVAL = "deploy/railway/approval.Dockerfile"
@@ -187,6 +196,7 @@ class Jobs:
                 "PLATFORM_ADMIN_EMAIL": "${{contextforge.PLATFORM_ADMIN_EMAIL}}",
                 "PLATFORM_ADMIN_PASSWORD": "${{contextforge.PLATFORM_ADMIN_PASSWORD}}",
                 **LANDING_VARS,
+                **CREATIVE_VARS,
             },
         )  # fmt: skip
         ids, sealed = parse_log(lines)

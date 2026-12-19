@@ -128,7 +128,7 @@
       "tools.invoke.landing-t-pilot-landing-page-propose-publish",
       "tools.invoke.landing-t-pilot-bundle-pairs-list",
       "tools.invoke.landing-t-pilot-bundle-pair-create",
-      "tools.invoke.landing-t-pilot-creative-image-render",
+      "tools.invoke.creative-t-pilot-creative-image-render",
       "tools.invoke.approval-t-pilot-effects-status"
     ],
     "resource_types": [
@@ -137,6 +137,27 @@
     "resource_ids": [
       "*"
     ],
-    "reason": "Marketer agent (owner decision 2026-12-19, Hermes profile marketer): reVerse bundles of the client reverse only: landing catalogue, publication proposal (a person approves every one), bundle pairs, creative render and the status of its own proposals; prefixed names only; never bundle.run.add (run results come only from a person), no Telegram, KB or Gmail"
+    "reason": "Marketer agent (owner decision 2026-12-19, Hermes profile marketer): reVerse bundles of the client reverse only: landing catalogue, publication proposal (a person approves every one), bundle pairs, creative render (its own gateway creative-t-pilot since the creative generator became a separate service, owner 2026-12-19) and the status of its own proposals; prefixed names only; never bundle.run.add (run results come only from a person), no Telegram, KB or Gmail"
+  },
+  {
+    "id": "t-pilot.creative-engine",
+    "roles": [
+      "*"
+    ],
+    "conditions": {
+      "subject.email": "creative-engine@t-pilot.agents.gxg.example.com"
+    },
+    "actions": [
+      "tools.invoke.files-t-pilot-files-objects-list",
+      "tools.invoke.files-t-pilot-files-objects-search",
+      "tools.invoke.files-t-pilot-files-objects-get"
+    ],
+    "resource_types": [
+      "tool"
+    ],
+    "resource_ids": [
+      "*"
+    ],
+    "reason": "Creatives engine (agent:t-pilot:creative-engine): reads the reverse client profile through gxg-files (list, search, get with a read ticket); the space is limited by the grant files-creative-engine-read; prefixed names only; no upload, share, propose or any other tool"
   }
 ]

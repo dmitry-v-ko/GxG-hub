@@ -8,6 +8,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+import yaml
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
@@ -142,7 +143,7 @@ def test_the_marketer_gets_only_its_landing_tools_and_its_own_status(monkeypatch
     job = load_job()
     gateways = {
         "landing.catalog.list": "landing", "landing.page.propose_publish": "landing", "bundle.pairs.list": "landing",
-        "bundle.pair.create": "landing", "creative.image.render": "landing", "effects.status": "approval",
+        "bundle.pair.create": "landing", "creative.image.render": "creative", "effects.status": "approval",
     }  # fmt: skip
     assert job.ALLOWED == set(gateways) and job.SUFFIX == "-marketer"  # type: ignore[attr-defined]
     assert job.EMAIL == "marketer@t-pilot.agents.gxg.example.com"  # type: ignore[attr-defined]
@@ -152,6 +153,7 @@ def test_the_marketer_gets_only_its_landing_tools_and_its_own_status(monkeypatch
     assert marketer["conditions"] == {"subject.email": job.EMAIL}  # type: ignore[attr-defined]
     prefixed = {f"tools.invoke.{gw}-t-pilot-{t.replace('.', '-').replace('_', '-')}" for t, gw in gateways.items()}
     assert set(marketer["actions"]) == prefixed  # prefixed names only: no tool of another gateway with the same name
+    assert "tools.invoke.landing-t-pilot-creative-image-render" not in marketer["actions"]  # the creatives engine's own
 
 
 LANDING_BEARER = "landing-gateway-bearer-MARKER"
@@ -175,6 +177,34 @@ def test_the_landing_gateway_without_its_bearer_fails_closed(monkeypatch: pytest
     monkeypatch.setenv("GXG_LANDING_MCP", "https://landing.example.test/mcp")
     monkeypatch.delenv("GXG_LANDING_GATEWAY_TOKEN", raising=False)
     with pytest.raises(SystemExit, match="GXG_LANDING_GATEWAY_TOKEN"):
+        load_job()
+
+
+CREATIVE_BEARER = "creative-gateway-bearer-MARKER"
+
+
+def test_the_creative_gateway_is_registered_only_with_its_address_and_its_own_bearer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("GXG_CREATIVE_MCP", raising=False)
+    job = load_job()
+    assert "creative-t-pilot" not in job.GATEWAYS  # type: ignore[attr-defined]  # off Railway: no default
+    monkeypatch.setenv("GXG_LANDING_MCP", "https://landing.example.test/mcp")
+    monkeypatch.setenv("GXG_LANDING_GATEWAY_TOKEN", LANDING_BEARER)
+    monkeypatch.setenv("GXG_CREATIVE_MCP", "https://creative.example.test/mcp")
+    monkeypatch.setenv("GXG_CREATIVE_GATEWAY_TOKEN", CREATIVE_BEARER)
+    job = load_job()
+    assert job.GATEWAYS["creative-t-pilot"] == "https://creative.example.test/mcp"  # type: ignore[attr-defined]
+    body = job.gateway_body("creative-t-pilot", "https://creative.example.test/mcp", "team")  # type: ignore[attr-defined]
+    assert body["auth_type"] == "bearer" and body["auth_token"] == CREATIVE_BEARER
+    landing = job.gateway_body("landing-t-pilot", "https://landing.example.test/mcp", "team")  # type: ignore[attr-defined]
+    assert landing["auth_token"] == LANDING_BEARER  # each engine gets only its own bearer
+
+
+def test_the_creative_gateway_without_its_bearer_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GXG_CREATIVE_MCP", "https://creative.example.test/mcp")
+    monkeypatch.delenv("GXG_CREATIVE_GATEWAY_TOKEN", raising=False)
+    with pytest.raises(SystemExit, match="GXG_CREATIVE_GATEWAY_TOKEN"):
         load_job()
 
 
@@ -204,3 +234,36 @@ def test_the_gmail_gateway_is_external_and_only_hermes_may_call_gmail_tools() ->
     reads = {"search_threads", "get_thread", "get_message", "list_labels"}
     gmail = {r["id"] for r in rules for a in r["actions"] if "gmail" in a or a.split(".")[-1] in reads}
     assert gmail == {"t-pilot.hermes"}
+
+
+def test_creative_image_render_is_served_by_the_creatives_engine_only() -> None:
+    """Owner decision 2026-12-19: two independent services; the tool name exists in one manifest, so the marketer's
+    original-name allowlist can never pick it up from the landing gateway."""
+    manifests = JOB.parent / "manifests"
+    landing = json.loads((manifests / "landing/gxg-manifest.yaml").read_text("utf-8"))
+    creative = json.loads((manifests / "creative/gxg-manifest.yaml").read_text("utf-8"))
+    assert creative["connector"] == "creative"
+    assert [t["name"] for t in creative["tools"]] == ["creative.image.render"]
+    assert creative["tools"][0]["executes_via"] == "creative.image.execute"
+    assert "creative.image.render" not in [t["name"] for t in landing["tools"]]
+    assert not (manifests / "landing/schemas/creative-image-render.input.json").exists()
+
+
+def test_the_creatives_engine_reads_files_only_and_has_its_own_vault_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GXG_AGENT", "creative-engine")
+    job = load_job()
+    reads = {"files.objects.list", "files.objects.search", "files.objects.get"}
+    assert job.ALLOWED == reads and job.SUFFIX == "-creative-engine"  # type: ignore[attr-defined]
+    assert job.EMAIL == "creative-engine@t-pilot.agents.gxg.example.com"  # type: ignore[attr-defined]
+    rules = json.loads((JOB.parent / "contextforge/unified_pdp.rules.json").read_text("utf-8"))
+    engine = next(r for r in rules if r["id"] == "t-pilot.creative-engine")
+    assert engine["conditions"] == {"subject.email": job.EMAIL}  # type: ignore[attr-defined]
+    assert set(engine["actions"]) == {f"tools.invoke.files-t-pilot-{t.replace('.', '-')}" for t in reads}
+    assert not [r["id"] for r in rules if r["id"] != engine["id"] and any("files-" in a for a in r["actions"])]
+    spec = importlib.util.spec_from_file_location("pilot_agent_ce", JOB.parents[2] / "scripts/deploy/pilot_agent.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.PREFIX == "CREATIVE_ENGINE"  # a valid variable name: CREATIVE_ENGINE_AGENT_TOKEN in the vault
+    vault = yaml.safe_load((JOB.parent / "services.yaml").read_text("utf-8"))["services"]["pilot-agent"]
+    assert "CREATIVE_ENGINE_AGENT_TOKEN" in vault["secrets"] and "CREATIVE_ENGINE_AGENT_IDS" in vault["owner_env"]

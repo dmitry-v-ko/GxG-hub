@@ -1,5 +1,3 @@
-# Copy of GxG-landings-engine gxg-manifest.yaml (PR #41 head a5dae20, JSON syntax is YAML 1.2) for the registry of the grants
-# bundle (AS-26); schemas/ copied from the same commit. Re-copy byte for byte if the engine PR changes before it merges.
 {
   "connector": "landing",
   "version": "1.0.0",
@@ -45,15 +43,6 @@
       "input_schema": "schemas/bundle-run-add.input.json", "output_schema": "schemas/bundle-run-add.output.json",
       "limits": { "timeout_s": 20, "max_bytes": 131072 },
       "preview": { "title": "Record an ad run", "fields": { "pair_id": "Pair", "results": "Results", "report_ref": "Report" } }
-    },
-    {
-      "name": "creative.image.render", "version": "1.0.0", "title": "Render and store an ad creative",
-      "effect_class": "write_reversible", "action": "propose",
-      "resource": { "type": "client", "from_arg": "client_ref", "resolve": "backend" },
-      "executes_via": "creative.image.execute", "dispatch_timeout_s": 60,
-      "input_schema": "schemas/creative-image-render.input.json", "output_schema": "schemas/creative-image-render.output.json",
-      "limits": { "timeout_s": 20, "max_bytes": 131072 },
-      "preview": { "title": "Render and store an ad creative", "fields": { "headline": "Headline", "subline": "Subline", "cta": "Button", "style": "Style" } }
     }
   ]
 }
