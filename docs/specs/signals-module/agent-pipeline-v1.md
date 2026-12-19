@@ -1,7 +1,7 @@
 # Signals module: agent-run pipeline on the VDS
 
 **Status:** architect's proposal for discussion with the owner, 2026-12-19.
-Section 10: questions 2, 4 and 5 are decided by the owner; question 1 is narrowed to Claude or Codex; questions 1 and 3 are open. Hexagonal architecture is a mandatory requirement of the owner (section 13).
+Section 10: questions 1, 2, 4 and 5 are decided by the owner; question 3 is open. Hexagonal architecture is a mandatory requirement of the owner (section 13).
 Not accepted as a whole, not implemented. No code, deployment, data or access change is
 authorized by this document. Old collection (`signal-source-collection-v12`)
 stays paused.
@@ -31,7 +31,7 @@ folder, not a core change. Work moves through queues in that same database.
 and never lets the system overload, even with no agent at all. **The agent
 decides** inside those limits: which source runs, how fast, when to pause and
 when to resume. The agent reaches the pipeline only through `signals.*` MCP
-tools published through Hub, so any agent with the grant (Claude or Codex first,
+tools published through Hub, so any agent with the grant (Claude and Codex both,
 another one tomorrow) can run it. The owner talks to the agent; there is no
 admin panel.
 
@@ -43,7 +43,7 @@ admin panel.
             ▼
    ┌────────────────────┐   signals.* MCP tools    ┌───────────────── GxG Hub (VDS) ─────────────────┐
    │ pipeline agent      │ ───────────────────────► │ access, grants, approvals, audit, routing       │
-   │ (Claude; replaceable)│ ◄─────────────────────── └───────────────┬───────────────────▲─────────────┘
+   │ (Claude or Codex)    │ ◄─────────────────────── └───────────────┬───────────────────▲─────────────┘
    └────────────────────┘                                          │                   │ signals.cards.*
                                                                     ▼                   │
    ┌────────────────────────── signals service (VDS, own container) ─────────────────────┴───────┐
@@ -242,7 +242,7 @@ them, the agent runs the flow, all on the VDS.
 | Scoring by one LLM call against plain-text profiles | Profile auto-refinement from reactions |
 | Six tools from section 5, registered in Hub | Status page |
 | Hard limits from section 6 in code, with tests for each | Per-tenant scoring budget split |
-| Claude as the pipeline agent (question 1): one skill, runs every 15 min and on events | A second agent |
+| Claude and Codex as pipeline agents (question 1, section 15): one shared skill, one Hub grant, one controller at a time; runs every 15 min and on events | Other agents |
 | Marketer reads `signals.cards.query` for its profile | Other workers |
 | One tenant (GXG) | Reverse, Epstein |
 
@@ -293,18 +293,12 @@ personal data rule.
 
 ## 10. Owner questions
 
-1. **Who runs the pipeline first?** The owner's approval of Hermes
-   (2026-12-19) is **revoked**: the first pipeline agent is Claude or Codex,
-   the final choice is the owner's. Architect's recommendation: **Claude**.
-   - It is already the default signed-in agent of the fleet, so the skill
-     reuses the existing setup with no new account or key.
-   - Both run headless on a schedule and call Hub MCP tools, so neither has a
-     technical edge for six tools and a 15-minute loop; the deciding factor is
-     one less thing to set up and watch.
-   - Codex stays the drop-in replacement through the same Hub grant: if Claude
-     is unavailable (usage limit, sign-out), the same skill runs on Codex. The
-     code limits of section 6 keep the pipeline safe in between.
-   This authorizes no build, deployment or collection start.
+1. **Who runs the pipeline first?** **Decided by the owner, 2026-12-19:**
+   no choice between Claude and Codex. Both work through one set of GxG Hub
+   MCP tools, with shared instructions for running the search, and all state
+   lives in the system so either can take over from the other (section 15).
+   The earlier approval of Hermes stays revoked. This authorizes no build,
+   deployment or collection start.
 2. **Does the agent pause and resume sources on its own inside the limits?**
    **Decided by the owner, 2026-12-19:** yes, the agent pauses and resumes
    collection on its own within the limits of section 6. Profile and budget
@@ -724,3 +718,59 @@ L2 start fresh because they are keyed by binding.
 | Choosing what to try next (keywords from passed cards' text, depth) | Pipeline agent (Claude or Codex) |
 
 No adapter knows about tests or metrics; no core rule knows about Apify.
+
+## 15. Claude and Codex on one set of tools
+
+Owner decision (2026-12-19): both Claude and Codex run the pipeline, through
+one set of GxG Hub MCP tools, with shared instructions, and the state stays in
+the system when the agent changes. Design only.
+
+### 15.1 Same tools, same instructions
+
+- **Tools:** both use only the `signals.*` tools in Hub (sections 5, 12, 14)
+  and the read-only `apify-discovery` server. There is no Claude-only or
+  Codex-only tool.
+- **Access:** two Hub principals, `signals-agent-claude` and
+  `signals-agent-codex`, with one shared grant role `signals-pipeline-operator`.
+  Same rights; the audit shows which agent did what.
+- **Instructions:** one skill, written for any LLM (no product names), kept in
+  the owner's skills warehouse and installed for both agents. It says: read
+  `signals.pipeline.status` and the latest events first; act only through the
+  tools; give a reason on every change; never change profile, criteria,
+  threshold or budget (owner approval); what to do on overload, breaker,
+  budget at 80 %, and test results.
+
+### 15.2 State in the system, not in the agent
+
+Everything an agent needs to continue is in the module's database and read
+through the tools: source modes and rates, queue and load, search plans and
+running tests (section 14), bindings and health, budget, and the event log
+with each action's reason and author. An agent keeps no memory between runs;
+each run starts from `signals.pipeline.status` and the last events. So a
+switch loses nothing.
+
+### 15.3 One controller at a time
+
+Two agents acting at once could fight (one pauses, the other resumes). The
+module holds a **controller lease**:
+
+- `signals.pipeline.lease.acquire()` gives the lease to the caller if it is
+  free or expired; the lease lasts 30 minutes and is renewed on every run.
+- Every changing tool requires the current lease and the state version the
+  agent read; a stale version or a missing lease is refused. Read tools work
+  without the lease.
+- The **primary** agent is a setting, default Claude; the other is
+  **standby**. The standby runs on the same schedule but only reads, and
+  takes the lease when it has expired (the primary is down, signed out or at
+  its usage limit). The primary takes it back when it is free again.
+- The owner can switch the primary by saying so ("пусть поиском управляет
+  Codex"); the change is an event in the log.
+- With no lease holder at all, the code limits of section 6 keep the pipeline
+  safe, and after 2 hours without a heartbeat sources cannot go above `slow`.
+
+### 15.4 Hexagonal placement
+
+The lease, state versions and the event log are core and application rules
+behind `StorePort`; the agents are outside the module and are interchangeable
+callers of the same driving adapter (the Hub MCP server). Adding a third agent
+is one more principal with the same grant role and the same skill.
