@@ -998,6 +998,54 @@ profiles**, for two separate goals, each with its own criteria:
     and binding versions, so they feed the tuning of section 14 even after
     the card is deleted. Cleanup in the CRM is outside the signals module.
 
+### 16.8 Direct write to Twenty or an intermediate store (owner request, 2026-12-19)
+
+The owner leans to writing selected people straight into our Twenty on the
+VDS and asked whether an intermediate store saves anything real. Assessment
+only.
+
+**Facts.** Our Twenty is `twentycrm/twenty:v2.65.0` on `hermes-eu-01`
+(moved from Railway 2026-12-19; 123 tables, about 12,000 rows). Twenty's API
+limits, per its current docs (not re-checked against v2.65.0): 100 requests
+per minute per workspace, at most 200 records per batch create or upsert;
+self-hosted instances can raise them with `API_RATE_LIMITING_*` settings.
+
+**Expected load.** Of up to 10,000 cards a day, people branches pass a share,
+then enrichment and the full criteria narrow it further: tens, at most a few
+hundred selected people a day. Each write is one lookup and one create or
+label update: at most about 1,000 requests a day, against a limit of 144,000.
+
+| Question | Direct write | Intermediate store (table or files, later flushed to CRM) |
+| --- | --- | --- |
+| Load on Twenty | Tens to hundreds of small writes a day, about 1 % of the limit | Same writes, only later and in batches; no real saving at this volume |
+| Duplicates | Lookup by profile link, then name + company, before each write; one writer at a time, so two branches cannot create the same person twice | The same lookup is still needed at flush time against the CRM, plus dedupe inside the store: double work |
+| Maintenance | One adapter and one write path | A second store, a flush job, retry and reconciliation between two places |
+| Source of truth | The CRM alone | Two places that can disagree |
+| CRM agent | Audits and cleans in one place, filtered by «Поиск сигналов» | Has to look in the store and in the CRM, or wait for the flush |
+| CRM unavailable | Pending writes wait in a small retry queue in the module (see below) | Same need, solved the same way |
+| Junk in the CRM | Limited by the selection criteria; isolated by the source filter; cleaned by the CRM agent | Avoided only if someone reviews the store before flushing, which the owner ruled out (no prior approval) |
+
+**When an intermediate store would pay off:** volume near the API limit
+(thousands of people a day), a review step before the CRM, or a CRM that
+cannot take writes for long periods. None applies now.
+
+**Recommendation: direct write**, with three small safeguards that are not a
+second store:
+
+1. **Outbox for retries.** A pending write is a row in the module's queue
+   (section 6) until Twenty confirms it, then removed. If Twenty is down or
+   answers 429, the row waits and retries with back-off; nothing is lost and
+   nothing is kept after success.
+2. **One writer, rate-capped.** One CRM-write worker at a time, at most 30
+   requests a minute (well under 100), so branches never race and never hit
+   the limit.
+3. **Idempotent.** The write key is the person key (profile link); a repeat
+   adds a missing label or updates the evidence, never creates a duplicate.
+
+Hexagonal: unchanged. `SelectedPeoplePort` with the `twenty-via-hub` adapter;
+the outbox is the existing `QueuePort`. Moving to an intermediate store later
+would change only the adapter.
+
 ## 17. Earlier descriptions of signal search (found and used)
 
 Owner request (2026-12-19): find the earlier description of the signal search
