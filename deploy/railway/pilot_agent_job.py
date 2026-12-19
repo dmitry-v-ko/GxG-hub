@@ -60,6 +60,16 @@ if os.environ.get("GXG_LANDING_MCP"):
         )
     GATEWAYS[f"landing-{TENANT}"] = os.environ["GXG_LANDING_MCP"]
     GATEWAY_AUTH[f"landing-{TENANT}"] = os.environ["GXG_LANDING_GATEWAY_TOKEN"]
+# Creatives engine (owner decision 2026-12-19): the creative generator is a service of its own with its own gateway, off
+# Railway like the landing engine, with its own bearer GXG_CREATIVE_GATEWAY_TOKEN (a reference to
+# pilot-agent.CREATIVE_GATEWAY_TOKEN; never printed). Registered only once the deploy sets GXG_CREATIVE_MCP.
+if os.environ.get("GXG_CREATIVE_MCP"):
+    if not os.environ.get("GXG_CREATIVE_GATEWAY_TOKEN"):
+        raise SystemExit(
+            "GXG_CREATIVE_MCP is set without GXG_CREATIVE_GATEWAY_TOKEN: the creatives engine needs its gateway bearer"
+        )
+    GATEWAYS[f"creative-{TENANT}"] = os.environ["GXG_CREATIVE_MCP"]
+    GATEWAY_AUTH[f"creative-{TENANT}"] = os.environ["GXG_CREATIVE_GATEWAY_TOKEN"]
 # Gmail: Google's Gmail MCP as gateway gmail-<tenant>, registered by the owner in the operator UI with an OAuth client of the owner
 # and scope gmail.readonly (2026-12-03). Not in GATEWAYS: setup neither creates nor refreshes it (a refresh needs the
 # user's Google token); it builds Hermes's server from the tools the gateway already has. See docs/runbooks/gmail-hermes.md.
@@ -96,6 +106,7 @@ AGENT_ALLOWED = {  # other agents of the tenant: their own tool sets (owner deci
     # Hermes' working profile `marketer` with its own principal (owner decision 2026-12-19): reVerse bundles only.
     # Proposals only: a person approves publication, pairs and renders run at once; effects.status reads its own
     # proposals; never bundle.run.add (run results come only from a person); no Telegram, KB or Gmail.
+    # creative.image.render comes from the creatives engine's gateway creative-<tenant>, the rest from landing-<tenant>.
     "marketer": {
         "landing.catalog.list",
         "landing.page.propose_publish",

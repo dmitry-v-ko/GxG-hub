@@ -2,7 +2,8 @@
 without a human, at most 30 per hour; the public group «Serbia IT Jobs» needs a human (Hermes reads mail since
 2026-12-19); the 31st proposal is rate_limited before any intent; everyone and everything else needs a human.
 reVerse bundles (owner 2026-12-19, principal agent:t-pilot:marketer, not Hermes): every landing publication needs a
-person; pairs and renders do not; the marketer never records a run (results come only from a person)."""
+person; pairs and renders do not; the marketer never records a run (results come only from a person). Creatives come
+from the separate creatives engine (connector creative, owner 2026-12-19)."""
 
 from __future__ import annotations
 
@@ -58,6 +59,7 @@ def test_the_31st_proposal_of_an_hour_is_rate_limited_before_any_intent() -> Non
 
 
 REVERSE = "landing:landing-pilot/client/reverse"
+CREATIVE = "creative:creative-pilot/client/reverse"
 MARKETER = "agent:t-pilot:marketer"  # Hermes' working profile `marketer` (owner 2026-12-19)
 
 
@@ -69,9 +71,9 @@ def test_every_landing_publication_needs_a_human_even_with_an_auto_rule() -> Non
     assert policy.evaluate(widened, {}, req, lambda _rule: (0, 0)).mode == "human"  # require_approval wins (AP-01)
 
 
-@pytest.mark.parametrize("tool", ["bundle.pair.create", "creative.image.render"])
-def test_marketer_bundle_writes_run_without_a_human(tool: str) -> None:
-    req = policy.Request(tool, "write_reversible", REVERSE, MARKETER)
+@pytest.mark.parametrize(("tool", "rid"), [("bundle.pair.create", REVERSE), ("creative.image.render", CREATIVE)])
+def test_marketer_bundle_writes_run_without_a_human(tool: str, rid: str) -> None:
+    req = policy.Request(tool, "write_reversible", rid, MARKETER)
     assert policy.evaluate(DOC, {}, req, lambda _rule: (0, 0)).mode == "not_required"
 
 
@@ -88,4 +90,18 @@ def test_landing_rights_belong_to_the_marketer_only() -> None:
     for g in landing:
         assert g["subjects"] == [MARKETER] and g["resources"] == [REVERSE]  # the client reverse only
     marketer = [g for g in GRANTS["grants"] if MARKETER in g["subjects"]]
-    assert marketer == landing  # no Telegram, KB or anything else
+    creative = [g for g in GRANTS["grants"] if any(r.startswith("creative:") for r in g["resources"])]
+    assert marketer == landing + creative  # no Telegram, KB or anything else
+
+
+def test_creative_rights_belong_to_the_marketer_only_on_reverse() -> None:
+    creative = [g for g in GRANTS["grants"] if any(r.startswith("creative:") for r in g["resources"])]
+    assert {g["id"]: g["actions"] for g in creative} == {
+        "creative-marketer-read": ["read"],
+        "creative-marketer-propose": ["propose"],
+    }
+    for g in creative:
+        assert g["subjects"] == [MARKETER] and g["resources"] == [CREATIVE]
+    assert {"id": "creative-pilot", "domain": "creative"}.items() <= next(
+        c for c in GRANTS["connections"] if c["id"] == "creative-pilot"
+    ).items()

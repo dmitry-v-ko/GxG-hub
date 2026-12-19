@@ -30,3 +30,12 @@ services:
     public_keys: [ed25519:PLACEHOLDER_landing_svc_key_fill_at_deploy_]  # PLACEHOLDER: the engine's service public key
     tenants: [t-pilot]
     internal_url: https://landing-engine.placeholder.invalid:8081  # PLACEHOLDER: the engine's execute port (TLS)
+  # Creatives engine (GxG-creatives-engine, owner decision 2026-12-19: the creative generator is its own service with its
+  # own Hub connection). It runs off this Railway project. BOTH VALUES BELOW ARE PLACEHOLDERS, filled at its deploy with
+  # the owner's yes: the service JWT public key and its execute URL. Until then no creative proposal can be made or
+  # executed (no one holds the placeholder's private key, .invalid never resolves).
+  - id: creative
+    kind: connector
+    public_keys: [ed25519:PLACEHOLDER_creative_svc_key_fill_at_deploy]  # PLACEHOLDER: the service's public key
+    tenants: [t-pilot]
+    internal_url: https://creatives-engine.placeholder.invalid:8081  # PLACEHOLDER: the service's execute port (TLS)

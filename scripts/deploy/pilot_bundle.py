@@ -59,7 +59,7 @@ REGISTRY_KEYS = {
     "kb": ("kb", "KB_SVC_PUBLIC_KEY"),
 }
 # registry id -> host of a service outside this Railway project: --check cannot read its key, its deploy compares it
-OFF_RAILWAY = {"landing": "hermes-eu-01"}
+OFF_RAILWAY = {"landing": "hermes-eu-01", "creative": "the creatives engine host"}
 
 
 def public_key(seed_b64: str) -> str:

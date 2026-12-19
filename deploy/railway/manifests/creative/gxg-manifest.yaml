@@ -1,0 +1,16 @@
+{
+  "connector": "creative",
+  "version": "1.0.0",
+  "contract": "gxg-mcp-connector/v1",
+  "tools": [
+    {
+      "name": "creative.image.render", "version": "1.0.0", "title": "Render and store an ad creative",
+      "effect_class": "write_reversible", "action": "propose",
+      "resource": { "type": "client", "from_arg": "client_ref", "resolve": "backend" },
+      "executes_via": "creative.image.execute", "dispatch_timeout_s": 60,
+      "input_schema": "schemas/creative-image-render.input.json", "output_schema": "schemas/creative-image-render.output.json",
+      "limits": { "timeout_s": 20, "max_bytes": 131072 },
+      "preview": { "title": "Render and store an ad creative", "fields": { "headline": "Headline", "subline": "Subline", "cta": "Button", "style": "Style" } }
+    }
+  ]
+}

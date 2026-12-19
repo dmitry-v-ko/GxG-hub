@@ -41,6 +41,15 @@ LANDING_VARS = (
     if os.environ.get("GXG_LANDING_MCP")
     else {}
 )
+# The same for the creatives engine (its own service and gateway since 2026-12-19): its MCP URL and a vault reference.
+CREATIVE_VARS = (
+    {
+        "GXG_CREATIVE_MCP": os.environ["GXG_CREATIVE_MCP"],
+        "GXG_CREATIVE_GATEWAY_TOKEN": "${{pilot-agent.CREATIVE_GATEWAY_TOKEN}}",
+    }
+    if os.environ.get("GXG_CREATIVE_MCP")
+    else {}
+)
 APPROVAL = "deploy/railway/approval.Dockerfile"
 UI = "deploy/railway/ui.Dockerfile"
 # Runs in the ui image: the saved scope of the pilot (chat refs in the order the operator chose them) with the titles.
@@ -187,6 +196,7 @@ class Jobs:
                 "PLATFORM_ADMIN_EMAIL": "${{contextforge.PLATFORM_ADMIN_EMAIL}}",
                 "PLATFORM_ADMIN_PASSWORD": "${{contextforge.PLATFORM_ADMIN_PASSWORD}}",
                 **LANDING_VARS,
+                **CREATIVE_VARS,
             },
         )  # fmt: skip
         ids, sealed = parse_log(lines)

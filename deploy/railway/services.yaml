@@ -73,6 +73,8 @@ services:
       MARKETER_AGENT_TOKEN: {gen: owner, as28: agent_token}  # agent:t-pilot:marketer (GXG_AGENT=marketer setup)
     # LANDING_GATEWAY_TOKEN (set by the owner at the landing engine's deploy, not before): the engine's gateway bearer;
     # pilot_agent.py setup with GXG_LANDING_MCP passes it to the job as a reference, ContextForge sends it upstream.
+    # CREATIVE_GATEWAY_TOKEN: the same for the creatives engine (its own service and bearer since 2026-12-19), set by the
+    # owner at its deploy; pilot_agent.py setup with GXG_CREATIVE_MCP passes it as a reference.
     owner_env: [PILOT_AGENT_IDS, SIGNALS_AGENT_IDS, HERMES_AGENT_IDS, MARKETER_AGENT_IDS]
 
   # ---------------------------------------------------------------- ContextForge (entry: tag:gateway)
