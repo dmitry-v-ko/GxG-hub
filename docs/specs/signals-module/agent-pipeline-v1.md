@@ -975,8 +975,28 @@ profiles**, for two separate goals, each with its own criteria:
     then the approval policy, then the Executor, 16.1); the consumer holds no
     CRM credentials. Hexagonal: `SelectedPeoplePort` in the consumer with a
     `twenty-via-hub` adapter.
-  - Open: whether these CRM writes are auto-approved by policy or approved by
-    the owner one by one.
+  - **Decided by the owner, 2026-12-19: no prior approval.** Selected
+    profiles are saved to Twenty automatically. In Hub this is an
+    auto-approve rule of the approval policy for exactly this effect (create
+    or label a Person from the signals consumer); the call still goes
+    through Hub and is audited, and any other CRM write keeps its normal
+    approval.
+  - **Source field.** Every such Person carries the filterable source
+    **«Поиск сигналов»** in addition to its label, so the CRM can list
+    everything the search added.
+  - **Audit after the signal is gone.** The source signal is deleted after 14
+    days (section 19), so the CRM record is self-contained: it stores the
+    post link and a short text excerpt, collection and selection dates, the
+    source, provider and binding, the search plan version, the profile
+    (criteria) version, the scorer version, the score and reason, and the
+    enrichment data used with its version. The module keeps its aggregated
+    statistics per version for 4 months.
+  - **CRM agent, after the fact.** A CRM agent later reviews the quality of
+    search and scoring from these records and cleans up (relabels or removes
+    wrong people) inside the CRM with its own grants. Its verdicts are sent
+    back with `signals.reactions.report`, keyed by the stored profile, plan
+    and binding versions, so they feed the tuning of section 14 even after
+    the card is deleted. Cleanup in the CRM is outside the signals module.
 
 ## 17. Earlier descriptions of signal search (found and used)
 
