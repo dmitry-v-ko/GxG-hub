@@ -131,14 +131,19 @@ AGENT_ALLOWED = {  # other agents of the tenant: their own tool sets (owner deci
         *GMAIL_READ,  # owner goal 2026-12-19: read and search mail, never send, change or delete
     },
     # Hermes' working profile `marketer` with its own principal (owner decision 2026-12-19): reVerse bundles only.
-    # Proposals only: a person approves publication, pairs and renders run at once; effects.status reads its own
-    # proposals; never bundle.run.add (run results come only from a person); no Telegram, KB or Gmail.
+    # Proposals only: a person approves publication; pairs, hypotheses, metrics and renders run at once; effects.status
+    # reads its own proposals; never bundle.run.add (agent-supplied run results). bundle.metrics.record carries no
+    # numbers: the landing engine reads them from PostHog itself (owner 2026-12-19). No Telegram, KB or Gmail.
     # creative.image.render comes from the creatives engine's gateway creative-<tenant>, the rest from landing-<tenant>.
     "marketer": {
         "landing.catalog.list",
         "landing.page.propose_publish",
         "bundle.pairs.list",
         "bundle.pair.create",
+        "bundle.hypotheses.list",
+        "bundle.hypothesis.create",
+        "bundle.hypothesis.update_status",
+        "bundle.metrics.record",
         "creative.image.render",
         "effects.status",
         *SIGNALS_READ_TOOLS,  # signals read and scored cards, never a changing signals tool (2026-12-19)

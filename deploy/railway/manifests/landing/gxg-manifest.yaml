@@ -27,6 +27,31 @@
       "limits": { "timeout_s": 20, "max_results": 100, "max_bytes": 131072 }
     },
     {
+      "name": "bundle.hypotheses.list", "version": "1.0.0", "title": "List hypotheses",
+      "effect_class": "read", "action": "read",
+      "resource": { "type": "client", "from_arg": "client_ref", "resolve": "backend" },
+      "input_schema": "schemas/bundle-hypotheses-list.input.json", "output_schema": "schemas/bundle-hypotheses-list.output.json",
+      "limits": { "timeout_s": 20, "max_results": 100, "max_bytes": 131072 }
+    },
+    {
+      "name": "bundle.hypothesis.create", "version": "1.0.0", "title": "Record a hypothesis",
+      "effect_class": "write_reversible", "action": "propose",
+      "resource": { "type": "client", "from_arg": "client_ref", "resolve": "backend" },
+      "executes_via": "bundle.hypothesis.execute", "dispatch_timeout_s": 60,
+      "input_schema": "schemas/bundle-hypothesis-create.input.json", "output_schema": "schemas/bundle-hypothesis-create.output.json",
+      "limits": { "timeout_s": 20, "max_bytes": 131072 },
+      "preview": { "title": "Record a hypothesis", "fields": { "hypothesis": "Hypothesis", "statement": "Statement", "target_metric": "Target metric", "expected_change": "Expected change" } }
+    },
+    {
+      "name": "bundle.hypothesis.update_status", "version": "1.0.0", "title": "Change hypothesis status",
+      "effect_class": "write_reversible", "action": "propose",
+      "resource": { "type": "client", "from_arg": "client_ref", "resolve": "backend" },
+      "executes_via": "bundle.hypothesis_status.execute", "dispatch_timeout_s": 60,
+      "input_schema": "schemas/bundle-hypothesis-update-status.input.json", "output_schema": "schemas/bundle-hypothesis-update-status.output.json",
+      "limits": { "timeout_s": 20, "max_bytes": 131072 },
+      "preview": { "title": "Change hypothesis status", "fields": { "hypothesis": "Hypothesis", "status": "Status" } }
+    },
+    {
       "name": "bundle.pair.create", "version": "1.0.0", "title": "Save landing and creative pair",
       "effect_class": "write_reversible", "action": "propose",
       "resource": { "type": "client", "from_arg": "client_ref", "resolve": "backend" },
@@ -43,6 +68,15 @@
       "input_schema": "schemas/bundle-run-add.input.json", "output_schema": "schemas/bundle-run-add.output.json",
       "limits": { "timeout_s": 20, "max_bytes": 131072 },
       "preview": { "title": "Record an ad run", "fields": { "pair_id": "Pair", "results": "Results", "report_ref": "Report" } }
+    },
+    {
+      "name": "bundle.metrics.record", "version": "1.0.0", "title": "Record PostHog metrics of a pair",
+      "effect_class": "write_reversible", "action": "propose",
+      "resource": { "type": "client", "from_arg": "client_ref", "resolve": "backend" },
+      "executes_via": "bundle.metrics.execute", "dispatch_timeout_s": 60,
+      "input_schema": "schemas/bundle-metrics-record.input.json", "output_schema": "schemas/bundle-metrics-record.output.json",
+      "limits": { "timeout_s": 20, "max_bytes": 131072 },
+      "preview": { "title": "Record PostHog metrics of a pair", "fields": { "pair_id": "Pair", "from": "From", "to": "To", "run": "Run" } }
     }
   ]
 }

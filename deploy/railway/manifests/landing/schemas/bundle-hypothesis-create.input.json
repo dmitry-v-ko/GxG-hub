@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["client_ref", "hypothesis", "statement", "target_metric", "expected_change", "idempotency_key"],
+  "properties": {
+    "client_ref": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "minLength": 1, "maxLength": 40 },
+    "hypothesis": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$", "maxLength": 63, "description": "Hypothesis key; pairs use it as utm_campaign." },
+    "statement": { "type": "string", "minLength": 1, "maxLength": 2000, "pattern": "\\S", "description": "What is believed and why." },
+    "target_metric": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S", "description": "The metric that decides it, e.g. signup conversion of landing visitors." },
+    "expected_change": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S", "description": "Expected change of the target metric, e.g. +20% against the control." },
+    "idempotency_key": { "type": "string", "pattern": "^[A-Za-z0-9:_-]{8,120}$", "minLength": 8, "maxLength": 120, "description": "Stored in the journal as is: 8-120 characters of A-Z, a-z, 0-9, colon, underscore, hyphen." },
+    "business_task_id": { "type": "string", "minLength": 1, "maxLength": 256 }
+  }
+}

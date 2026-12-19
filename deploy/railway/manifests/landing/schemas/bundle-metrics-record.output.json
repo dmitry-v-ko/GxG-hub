@@ -1,0 +1,13 @@
+{
+  "type": "object", "additionalProperties": false,
+  "required": ["intent_id", "status", "pair_id", "from", "to", "source"],
+  "properties": {
+    "intent_id": { "type": "string", "maxLength": 256 },
+    "status": { "enum": ["pending_approval", "approved", "executing", "succeeded", "failed", "outcome_unknown", "reconciled_succeeded", "reconciled_failed", "rejected", "expired", "cancelled"] },
+    "pair_id": { "type": "string", "pattern": "^p[a-p]{16}$" },
+    "run": { "type": "string", "maxLength": 80 },
+    "from": { "type": "string" },
+    "to": { "type": "string" },
+    "source": { "type": "string", "description": "PostHog link to the exact query the engine runs at execution." }
+  }
+}

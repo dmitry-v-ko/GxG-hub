@@ -71,7 +71,16 @@ def test_every_landing_publication_needs_a_human_even_with_an_auto_rule() -> Non
     assert policy.evaluate(widened, {}, req, lambda _rule: (0, 0)).mode == "human"  # require_approval wins (AP-01)
 
 
-@pytest.mark.parametrize(("tool", "rid"), [("bundle.pair.create", REVERSE), ("creative.image.render", CREATIVE)])
+@pytest.mark.parametrize(
+    ("tool", "rid"),
+    [
+        ("bundle.pair.create", REVERSE),
+        ("bundle.hypothesis.create", REVERSE),
+        ("bundle.hypothesis.update_status", REVERSE),
+        ("bundle.metrics.record", REVERSE),  # numbers are read by the engine from PostHog, never typed (2026-12-19)
+        ("creative.image.render", CREATIVE),
+    ],
+)
 def test_marketer_bundle_writes_run_without_a_human(tool: str, rid: str) -> None:
     req = policy.Request(tool, "write_reversible", rid, MARKETER)
     assert policy.evaluate(DOC, {}, req, lambda _rule: (0, 0)).mode == "not_required"

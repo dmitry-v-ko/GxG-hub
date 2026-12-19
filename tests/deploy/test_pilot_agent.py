@@ -145,6 +145,8 @@ def test_the_marketer_gets_only_its_landing_tools_and_its_own_status(monkeypatch
     gateways = {
         "landing.catalog.list": "landing", "landing.page.propose_publish": "landing", "bundle.pairs.list": "landing",
         "bundle.pair.create": "landing", "creative.image.render": "creative", "effects.status": "approval",
+        "bundle.hypotheses.list": "landing", "bundle.hypothesis.create": "landing",  # hypotheses journal (2026-12-19)
+        "bundle.hypothesis.update_status": "landing", "bundle.metrics.record": "landing",  # engine-read PostHog metrics
         "signals.pipeline.status": "signals", "signals.sources.list": "signals", "signals.profile.get": "signals",
         "signals.cards.query": "signals", "signals.stats.get": "signals",  # read and collect only (2026-12-19)
     }  # fmt: skip

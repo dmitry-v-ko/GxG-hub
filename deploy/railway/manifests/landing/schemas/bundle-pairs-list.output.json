@@ -17,6 +17,17 @@
           "creative": { "type": "object" },
           "recorded_at": { "type": "string" },
           "recorded_by": { "type": "string" },
+          "metrics": {
+            "type": "object",
+            "description": "Latest metrics entry of the pair, read by the engine from PostHog; absent when none is recorded.",
+            "required": ["period_from", "period_to", "landing_views", "cta_clicks", "leads_saved", "source"],
+            "properties": {
+              "period_from": { "type": "string" }, "period_to": { "type": "string" }, "run_id": { "type": "string" },
+              "landing_views": { "type": "integer" }, "cta_clicks": { "type": "integer" }, "leads_saved": { "type": "integer" },
+              "by_version": { "type": "array" }, "by_version_truncated": { "type": "boolean" }, "source": { "type": "string" }, "read_at": { "type": "string" },
+              "recorded_at": { "type": "string" }, "recorded_by": { "type": "string" }
+            }
+          },
           "runs": {
             "type": "array",
             "items": {

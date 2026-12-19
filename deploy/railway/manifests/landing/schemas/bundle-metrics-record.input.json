@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["client_ref", "pair_id", "from", "to", "idempotency_key"],
+  "properties": {
+    "client_ref": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "minLength": 1, "maxLength": 40 },
+    "pair_id": { "type": "string", "pattern": "^p[a-p]{16}$", "maxLength": 17 },
+    "from": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10, "description": "First day of the period, UTC, inclusive." },
+    "to": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10, "description": "Last day of the period, UTC, inclusive; not after today; at most 92 days after from." },
+    "run": { "type": "string", "pattern": "^p[a-p]{16}-[A-Za-z0-9_-]{1,62}$", "maxLength": 80, "description": "Existing run of the pair these numbers measure; optional." },
+    "idempotency_key": { "type": "string", "minLength": 8, "maxLength": 256 },
+    "business_task_id": { "type": "string", "minLength": 1, "maxLength": 256 }
+  }
+}
