@@ -130,7 +130,8 @@ def test_hermes_gets_telegram_read_and_propose_effects_kb_and_gmail_read_only(mo
     hermes = next(r for r in rules if r["id"] == "t-pilot.hermes")
     assert hermes["conditions"] == {"subject.email": job.EMAIL}  # type: ignore[attr-defined]
     prefixed = {f"tools.invoke.{gw}-t-pilot-{t.replace('.', '-').replace('_', '-')}" for t, gw in gateways.items()}
-    assert set(hermes["actions"]) == prefixed | {"tools.invoke." + t for t in gateways}
+    original = {"tools.invoke." + t for t, gw in gateways.items() if gw != "gmail"}  # gmail: prefixed names only
+    assert set(hermes["actions"]) == prefixed | original
 
 
 def test_an_unknown_agent_name_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:

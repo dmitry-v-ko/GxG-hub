@@ -20,7 +20,7 @@ import http.server
 import json
 import subprocess
 import threading
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 PROJECT = "62d7d9be-311a-4037-bce5-b1388da935b2"  # gxg-hub-pilot
 ENV = "production"
@@ -28,6 +28,7 @@ GATEWAY = "a047ef4f7c2f4fd3b64f76480e7d9270"  # gmail-t-pilot
 ORIGIN = "https://gxg-gateway.tail9fb746.ts.net"
 PORT = 8765
 GOOGLE = "https://accounts.google.com/"
+READONLY = "https://www.googleapis.com/auth/gmail.readonly"
 
 AUTHORIZE_PY = f"""
 import json,sys,httpx
@@ -86,6 +87,9 @@ def authorize(lines: list[str]) -> tuple[str, tuple[str, str]]:
     ):
         status = found["status"] if found else "no answer"
         raise SystemExit(f"/oauth/authorize did not redirect to Google with a binding (status {status})")
+    scope = parse_qs(urlsplit(found["location"]).query).get("scope", [""])[0]
+    if scope != READONLY:  # a changed gateway config must not get a wider grant through this script
+        raise SystemExit(f"the gateway asks Google for {scope!r}, not only {READONLY}")
     link = found["location"] + "&access_type=offline&prompt=consent"
     return link, (found["cookie"][0], found["cookie"][1])
 
@@ -132,7 +136,7 @@ def start() -> None:
     print("  ", link, flush=True)
     if not serve_binding_once(cookie):
         raise SystemExit("the browser did not take the binding within 300 s: run start again")
-    print("binding taken; finish the Google step, then run: gmail_signin.py status", flush=True)
+    print("binding served; finish the Google step, then check with: gmail_signin.py status", flush=True)
 
 
 def status() -> None:

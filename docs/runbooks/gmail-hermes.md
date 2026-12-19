@@ -30,6 +30,8 @@ account. Within 5 minutes:
    once: it shows `binding set` (a one-time binding cookie the callback requires; it never appears in the terminal).
 3. Open the Google link in the same browser, choose the owner's account, Continue. The page says
    "OAuth Authorization Successful".
+   The callback also leaves a short-lived (5 minutes) Hub session cookie of Hermes in that browser (ContextForge
+   behaviour); close the tab.
 4. `python scripts/deploy/gmail_signin.py status`: a line for `hermes@t-pilot.agents.gxg.example.com` with `refresh`.
 
 ## Check

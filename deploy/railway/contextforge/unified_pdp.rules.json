@@ -101,11 +101,7 @@
       "tools.invoke.gmail-t-pilot-search-threads",
       "tools.invoke.gmail-t-pilot-get-thread",
       "tools.invoke.gmail-t-pilot-get-message",
-      "tools.invoke.gmail-t-pilot-list-labels",
-      "tools.invoke.search_threads",
-      "tools.invoke.get_thread",
-      "tools.invoke.get_message",
-      "tools.invoke.list_labels"
+      "tools.invoke.gmail-t-pilot-list-labels"
     ],
     "resource_types": [
       "tool"
@@ -113,6 +109,6 @@
     "resource_ids": [
       "*"
     ],
-    "reason": "Hermes agent (owner decisions 2026-12-01/02): Telegram read and message proposal (approved by the owner), effect status and cancel, KB read; the gateway-prefixed and the original tool names; Gmail read only (owner goal 2026-12-19): search_threads, get_thread, get_message, list_labels of gmail-t-pilot under the scope gmail.readonly, never drafts, labels, trash or filters"
+    "reason": "Hermes agent (owner decisions 2026-12-01/02): Telegram read and message proposal (approved by the owner), effect status and cancel, KB read; the gateway-prefixed and the original tool names; Gmail read only (owner goal 2026-12-19): search_threads, get_thread, get_message, list_labels of gmail-t-pilot (prefixed names only: a later gateway with the same tool names stays closed) under the scope gmail.readonly, never drafts, labels, trash or filters"
   }
 ]
