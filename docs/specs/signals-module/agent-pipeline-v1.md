@@ -899,3 +899,58 @@ their model.
 3. Which actions may run without the owner's approval, if any?
 4. Is an outcome fed back into the search tuning of section 14 as a fourth
    metric (for example "taken into work")?
+
+## 17. Earlier descriptions of signal search (found and used)
+
+Owner request (2026-12-19): find the earlier description of the signal search
+(the "version 2 or 3"), by mechanics: one item, independent scoring profiles,
+handling by several workers. Found: the **Signal Intelligence** domain spec
+**v1.3** and its implementation **v1.2** (`signal_v12`) in `gxg_agents_v2`.
+They describe exactly the fishbone of section 16 and are its source.
+
+### 17.1 Documents
+
+| Document | Link (exact section) | What it says | Documented or implemented |
+| --- | --- | --- | --- |
+| Domain spec v1.3, 2026-10-14 (current) | [README.md → Core Model](https://github.com/dmitry-v-ko/gxg_agents_v2/blob/0553768beb/docs/specs/domains/signal-intelligence/README.md#core-model); also [Worker And Delivery Semantics](https://github.com/dmitry-v-ko/gxg_agents_v2/blob/0553768beb/docs/specs/domains/signal-intelligence/README.md#worker-and-delivery-semantics), [Actions, Workflows And Candidates](https://github.com/dmitry-v-ko/gxg_agents_v2/blob/0553768beb/docs/specs/domains/signal-intelligence/README.md#actions-workflows-and-candidates), [Feedback Loop](https://github.com/dmitry-v-ko/gxg_agents_v2/blob/0553768beb/docs/specs/domains/signal-intelligence/README.md#feedback-loop), [Hexagonal Boundary](https://github.com/dmitry-v-ko/gxg_agents_v2/blob/0553768beb/docs/specs/domains/signal-intelligence/README.md#hexagonal-boundary) | Collector → immutable Source Inbox item → Profile Worker → Evaluation Attempt → Scored Signal per profile → projector fans out one Action Candidate per selected tenant Workflow → Workflow → Outcome → Feedback. "A Collector does not know which profile will consume its items; a Profile Worker does not know whether the resulting signal becomes a content seed, application, CRM record, or no action" | Spec; status line: "partial — `signal_v12` schema, runtime, Mastra workflows, Admin APIs and six Signals screens exist" |
+| Actions spec v0.4 | [actions.md → Decision, The three objects](https://github.com/dmitry-v-ko/gxg_agents_v2/blob/0553768beb/docs/specs/domains/signal-intelligence/actions.md#decision) | Action (platform contract) → Tenant Workflow (tenant's way to do it) → Action Candidate (one per qualified signal and workflow) | Partial: catalog, versioned workflows, candidates and attempts exist |
+| Scoring Workflows v0.4 | [scoring-workflows.md](https://github.com/dmitry-v-ko/gxg_agents_v2/blob/0553768beb/docs/specs/domains/signal-intelligence/scoring-workflows.md) | Weighted filters and percentage ranges per workflow | **Not implemented** (its own status line); not taken (16.4) |
+| Implementation plan v1.2, 2026-09-25 (deleted 2026-09-30) | [signal-intelligence-v12.md → Scope, File and ownership map](https://github.com/dmitry-v-ko/gxg_agents_v2/blob/b728bc2082/docs/goals/signal-intelligence-v12.md) | Fresh `signal_v12` schema, framework-free core, ports, Mastra as adapter; fan-out zero/one/many (SI-ACT-01/02) | Implemented in code (the reused files of 16.4) |
+| Worker boundaries plan, 2026-09-28 (deleted 2026-09-30) | [signal-intelligence-worker-boundaries.md → Delivery sequence](https://github.com/dmitry-v-ko/gxg_agents_v2/blob/b728bc2082/docs/goals/signal-intelligence-worker-boundaries.md) | Five independent workers: collection, semantic index, profile worker, profile projector, tenant workflow worker; leases, idempotency, polling recovery | Implemented ("Steps 1–5 implemented", 2026-09-27); in production the five workers run every minute, collection paused since 2026-11-07 (read-only check of the migration lead, 2026-12-19) |
+| Domain spec v0.8 (deleted 2026-09-06) | [signal-intelligence.md → Core Model, Decision Pipeline](https://github.com/dmitry-v-ko/gxg_agents_v2/blob/b7c2a7662e/docs/specs/domains/signal-intelligence.md) | Earlier form of the same model: Action Policy Projector creates Action Candidates; Inbox projector and action workers consume them independently | Superseded by v1.3 |
+| Pipeline design, 2026-07-20 (deleted 2026-09-15) | [2026-07-20-signal-intelligence-pipeline-design.md → Target Model, Stage Contracts](https://github.com/dmitry-v-ko/gxg_agents_v2/blob/82b8f8af03/docs/superpowers/specs/2026-07-20-signal-intelligence-pipeline-design.md) | First split into independently retryable stages: ingest → canonical Source Inbox → profile evaluation → inbox projection | Superseded |
+| Post-ingest stage separation, 2026-07-22 (deleted 2026-09-15) | [2026-07-22-signal-post-ingest-stage-separation-design.md → Component Boundaries](https://github.com/dmitry-v-ko/gxg_agents_v2/blob/82b8f8af03/docs/superpowers/specs/2026-07-22-signal-post-ingest-stage-separation-design.md) | Profile evaluation, action policy projector, inbox projector, action workers as separate consumers | Superseded |
+| Earliest implementation (Feb 2026, archived repo `HighTouchAi/gxg-agents` at `aa40122707`) | `supabase/migrations/012_trend_signals.sql`, `013_trend_signal_evaluation.sql` | One `trend_signals` table with a single relevance and reputation score per item; no independent profiles, no fan-out | Implemented then, archived; not reused |
+| Opportunity Engine (GxG-hub `system-architecture/opportunity-engine/CURRENT_ARCHITECTURE.md`) | section 7, row "Сигналы рынка" | Signals only as an input of the hypothesis system; no pipeline mechanics | Docs only |
+
+### 17.2 Where it was checked
+
+- `gxg_agents_v2`: all branches and history of `docs/**` with "signal",
+  "opportunit"; current `docs/specs/domains/signal-intelligence/`; the code on
+  main `0553768`.
+- Archived `HighTouchAi/gxg-agents` (local `_archive-GxG-Agents-Mastra`):
+  history and files with "signal".
+- GxG-hub: main and all branches (concept PR #52, Opportunity Engine docs,
+  branches with "signals").
+- home-base, Multica, GxG Content Framework, GxG RevOps Skill Discovery
+  Engine: history with "signal" (no pipeline design found).
+- Orca session history: "Signal Intelligence", "Opportunity Engine",
+  "модуль сигналов", "поиск сигналов".
+
+No document named "Signals v2" or "v3" exists; the versions found are domain
+spec 0.8 → 1.3 and implementation 1.2 (`signal_v12`).
+
+### 17.3 What the project takes from them
+
+- The fishbone of section 16 **is** the v1.3 Core Model: Source Inbox item =
+  card in the tenant warehouse; Profile Worker = scoring job per (card,
+  profile); Profile Workflow Projector = projection into consumer branches;
+  Tenant Workflow + Action Candidate = actions per branch; Feedback =
+  reactions into section 14.
+- The v1.3 worker rules carry over unchanged: narrow inputs and outputs,
+  leases, idempotency keys from source, profile, workflow or candidate
+  identity, replay without recollecting.
+- The project's changes against v1.3: no Admin UI (tools and the agent
+  instead), Mastra only for scoring and consumer action workflows (not for
+  schedules), capability + bindings for collection through Apify MCP, and the
+  automatic tuning of section 14.
