@@ -1,4 +1,4 @@
-# Copy of gxg-kb-service gxg-manifest.yaml (claude/kb-write-path@6b21727) for the registry of the grants bundle (AS-26); search-result schema from this repository.
+# Copy of gxg-kb-service gxg-manifest.yaml (claude/m6-kb-service@770a7fd) for the registry of the grants bundle (AS-26); search-result schema from this repository.
 # Manifest of the KB service (M6, ADR-0006, MCC-01). Read tools only; kb.documents.create/update later (propose).
 connector: kb
 version: 0.1.0

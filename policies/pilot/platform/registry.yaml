@@ -16,3 +16,8 @@ services:
     public_keys: [ed25519:cxGreIqqQtTkTMAZaMXxSyeU6pCN5rKi7OxfLNzO_WA]  # telegram.TELEGRAM_SVC_PUBLIC_KEY
     tenants: [t-pilot]
     internal_url: https://telegram.railway.internal:8081  # TLS by the pilot CA (AS-07): deploy/railway/services.yaml `pki`
+  - id: kb
+    kind: connector
+    public_keys: [ed25519:Pj7HFy2BgycCFFRnu2-O_Kw9a3csni2F6xHfbSgp_LY]  # kb.KB_SVC_PUBLIC_KEY (card 50, generated on the VDS hub stack)
+    tenants: [t-pilot]
+    internal_url: https://kb.railway.internal:8081  # execute port; TLS by its own CA that only names kb.railway.internal, trusted by the executor
