@@ -1323,9 +1323,21 @@ Decided by the owner, 2026-12-19. Design only; no data is deleted now.
   signals only. Until the owner decides, entity cards (authors and topics) are not deleted
   by the retention job and are not refreshed; the decision is open
   (open question at the end of this section).
-- **Consumers keep what they took.** A consumer that took a card keeps its own
-  snapshot as long as it needs (concept §3.3); warehouse deletion does not
-  break a branch.
+- **General rule for all branches (owner, 2026-12-19).** 14 days is the
+  life of the **source finding inside the pipeline**. Once a consumer has
+  taken it, the result that consumer saved lives by **that consumer's own
+  rules**. Deleting the source finding never deletes a consumer's result,
+  and one finding can have different lifetimes at different consumers:
+
+  | Consumer result | Lifetime |
+  | --- | --- |
+  | Content seed in S3 (16.6) | Indefinite |
+  | Person in Twenty CRM (16.7) | By the CRM's rules (CRM agent cleanup) |
+  | Any future consumer | Its own rule, set when the branch is added |
+
+  The pipeline never reaches into a consumer's storage to delete; the
+  consumer's result carries everything it needs to stand alone after the
+  source is gone.
 - **What survives deletion:** only the aggregated statistics of section 14
   (counts, rates, costs per profile, source, binding and plan version), kept
   4 months, with no card content.
