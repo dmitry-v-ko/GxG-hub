@@ -1,10 +1,10 @@
 # Signals module: agent-run pipeline on the VDS
 
-**Status:** architect's proposal for discussion with the owner, 2026-12-19.
-Section 10: all five questions are decided by the owner. Open: the boundaries of the actions area (section 16). Hexagonal architecture is a mandatory requirement of the owner (section 13).
-Not accepted as a whole, not implemented. No code, deployment, data or access change is
-authorized by this document. Old collection (`signal-source-collection-v12`)
-stays paused.
+**Status:** accepted by the owner on 2026-12-19, with the corrections recorded
+below; development of the first version is authorized. Not authorized: live
+collection, paid runs, writing real data to the CRM. Open owner questions stay
+open where marked. The old collection (`signal-source-collection-v12`) stays
+paused. Hexagonal architecture is a mandatory requirement of the owner (section 13).
 
 **Owner request (2026-12-19).** Rebuild signal search on the VDS as a modular
 pipeline with one contract for every source (Apify, own parsers, Google and
