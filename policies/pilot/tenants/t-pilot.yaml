@@ -15,7 +15,7 @@ principals:
   agents:
     - id: agent:t-pilot:pilot
     - id: agent:t-pilot:signals  # Signals (gxg_agents_v2): participants collection, owner decision 2026-11-29
-    - id: agent:t-pilot:hermes  # Hermes on the owner's Mac mini: Telegram read + propose, KB read (owner 2026-12-01/02)
+    - id: agent:t-pilot:hermes  # Hermes (VDS hermes-eu-01): Telegram read + propose, KB read (owner 2026-12-01/02) + KB propose (card 50, 2026-12-11)
 
   humans:
     - id: oidc:https://accounts.google.com:115004991056982692610
@@ -82,3 +82,18 @@ grants:
       - kb:kb-pilot/collection/growth_hack
     expires_at: "2027-12-01T00:00:00Z"
     reason: "Pilot M13: KB read for the pilot agent (owner decision 2026-11-25) and Hermes (2026-12-02)"
+  # KB writes (card 50, owner decision 2026-12-11, option B): Hermes proposes new and changed documents in the six
+  # active collections its kb-add skill creates; write_reversible, so Approval decides not_required (no human).
+  # No publish, no delete (the writer role refuses both).
+  - id: kb-hermes-propose
+    subjects: [agent:t-pilot:hermes]
+    actions: [propose]
+    resources:
+      - kb:kb-pilot/collection/tool
+      - kb:kb-pilot/collection/blueprint
+      - kb:kb-pilot/collection/insight
+      - kb:kb-pilot/collection/growth_hack
+      - kb:kb-pilot/collection/experiment
+      - kb:kb-pilot/collection/content_seed
+    expires_at: "2027-12-01T00:00:00Z"
+    reason: "Hermes: email ingest, kb-add and curator writes through the KB module (card 50)"

@@ -89,6 +89,8 @@
       "tools.invoke.kb-t-pilot-kb-documents-search",
       "tools.invoke.kb-t-pilot-kb-documents-get",
       "tools.invoke.kb-t-pilot-kb-context-get",
+      "tools.invoke.kb-t-pilot-kb-document-propose-create",
+      "tools.invoke.kb-t-pilot-kb-document-propose-update",
       "tools.invoke.telegram.chats.list",
       "tools.invoke.telegram.messages.search",
       "tools.invoke.telegram.thread.read",
@@ -98,6 +100,8 @@
       "tools.invoke.kb.documents.search",
       "tools.invoke.kb.documents.get",
       "tools.invoke.kb.context.get",
+      "tools.invoke.kb.document.propose_create",
+      "tools.invoke.kb.document.propose_update",
       "tools.invoke.gmail-t-pilot-search-threads",
       "tools.invoke.gmail-t-pilot-get-thread",
       "tools.invoke.gmail-t-pilot-get-message",
@@ -109,6 +113,6 @@
     "resource_ids": [
       "*"
     ],
-    "reason": "Hermes agent (owner decisions 2026-12-01/02): Telegram read and message proposal (approved by the owner), effect status and cancel, KB read; the gateway-prefixed and the original tool names; Gmail read only (owner goal 2026-12-19): search_threads, get_thread, get_message, list_labels of gmail-t-pilot (prefixed names only: a later gateway with the same tool names stays closed) under the scope gmail.readonly, never drafts, labels, trash or filters"
+    "reason": "Hermes agent (owner decisions 2026-12-01/02, card 50): Telegram read and message proposal (approved by the owner), effect status and cancel, KB read and KB document proposals; the gateway-prefixed and the original tool names; Gmail read only (owner goal 2026-12-19): search_threads, get_thread, get_message, list_labels of gmail-t-pilot (prefixed names only: a later gateway with the same tool names stays closed) under the scope gmail.readonly, never drafts, labels, trash or filters"
   }
 ]

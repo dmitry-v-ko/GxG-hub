@@ -339,9 +339,19 @@ def test_kb_service_is_private_read_only_and_gets_the_adapter_keys(deployed: Moc
     kb = deployed.by_name("kb")
     assert kb["trigger"]["repository"] == "dmitry-v-ko/gxg-kb-service"
     assert kb["vars"]["KB_IDENTITY_KEYS"] == "${{contextforge.GXG_IDENTITY_KEYS}}"
-    assert set(rd.secrets_of(spec)) == {"KB_DATABASE_PASSWORD"}  # never inside KB_DATABASE_URL
-    for name in ("KB_DATABASE_URL", "KB_CONNECTIONS_JSON", "KB_BUNDLE_KEYS", "GXG_BUNDLE_B64"):
+    # passwords never inside the DSNs; card 50: writer password, service JWT key and execute TLS key
+    secrets = {"KB_DATABASE_PASSWORD", "KB_WRITER_PASSWORD", "KB_SVC_KEY", "KB_EXECUTE_TLS_KEY"}
+    assert set(rd.secrets_of(spec)) == secrets
+    for name in (
+        "KB_DATABASE_URL",
+        "KB_WRITER_DATABASE_URL",
+        "KB_CONNECTIONS_JSON",
+        "KB_BUNDLE_KEYS",
+        "GXG_BUNDLE_B64",
+    ):
         assert name in spec["owner_env"]
+    unset = spec["start"].split("unset", 1)[1].split()
+    assert secrets | {"KB_EXECUTE_TLS_CERT"} <= set(unset)  # files only: dropped from the environment before exec
 
 
 def test_kb_reader_sql_is_read_only_and_has_no_password() -> None:

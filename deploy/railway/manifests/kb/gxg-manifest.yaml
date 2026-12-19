@@ -1,4 +1,4 @@
-# Copy of gxg-kb-service gxg-manifest.yaml (claude/m6-kb-service@7b44452) for the registry of the grants bundle (AS-26); search-result schema from this repository.
+# Copy of gxg-kb-service gxg-manifest.yaml (claude/m6-kb-service@770a7fd) for the registry of the grants bundle (AS-26); search-result schema from this repository.
 # Manifest of the KB service (M6, ADR-0006, MCC-01). Read tools only; kb.documents.create/update later (propose).
 connector: kb
 version: 0.1.0
@@ -40,3 +40,31 @@ tools:
     input_schema: schemas/collections-list.input.json
     output_schema: schemas/collections-list.output.json
     limits: { timeout_s: 10 }  # bounded by the output schema's maxItems (200)
+  - name: kb.document.propose_create
+    version: 1.0.0
+    title: "KB: новый документ"
+    effect_class: write_reversible
+    action: propose
+    resource: { type: collection, scope: single, from_arg: collection, resolve: arg }
+    executes_via: kb.document.execute_create
+    dispatch_timeout_s: 30
+    input_schema: schemas/document-propose-create.input.json
+    output_schema: schemas/document-propose.output.json
+    preview:
+      title: "KB: новый документ"
+      fields: { title: "Название", summary: "Описание", body_md: "Текст", status: "Статус", data: "Данные", source_ref: "Источник" }
+    limits: { timeout_s: 15 }
+  - name: kb.document.propose_update
+    version: 1.0.0
+    title: "KB: изменение документа"
+    effect_class: write_reversible
+    action: propose
+    resource: { type: collection, scope: single, from_arg: collection, resolve: arg }
+    executes_via: kb.document.execute_update
+    dispatch_timeout_s: 30
+    input_schema: schemas/document-propose-update.input.json
+    output_schema: schemas/document-propose.output.json
+    preview:
+      title: "KB: изменение документа"
+      fields: { document_id: "Документ", patch: "Изменения" }
+    limits: { timeout_s: 15 }

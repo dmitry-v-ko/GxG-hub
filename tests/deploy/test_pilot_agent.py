@@ -120,6 +120,7 @@ def test_hermes_gets_telegram_read_and_propose_effects_kb_and_gmail_read_only(mo
         "telegram.chats.list": "telegram", "telegram.messages.search": "telegram", "telegram.thread.read": "telegram",
         "telegram.message.propose": "telegram", "effects.status": "approval", "effects.cancel": "approval",
         "kb.documents.search": "kb", "kb.documents.get": "kb", "kb.context.get": "kb",
+        "kb.document.propose_create": "kb", "kb.document.propose_update": "kb",  # card 50: KB writes via propose
         "search_threads": "gmail", "get_thread": "gmail", "get_message": "gmail", "list_labels": "gmail",
     }  # fmt: skip
     assert job.ALLOWED == set(gateways) and job.SUFFIX == "-hermes"  # type: ignore[attr-defined]
