@@ -6,7 +6,7 @@
     "client_ref": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "minLength": 1, "maxLength": 40 },
     "hypothesis": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$", "maxLength": 63 },
     "status": { "enum": ["running", "confirmed", "rejected"], "description": "draft → running or rejected; running → confirmed or rejected; confirmed and rejected are final." },
-    "idempotency_key": { "type": "string", "minLength": 8, "maxLength": 256 },
+    "idempotency_key": { "type": "string", "pattern": "^[A-Za-z0-9:_-]{8,120}$", "minLength": 8, "maxLength": 120, "description": "Stored in the journal as is: 8-120 characters of A-Z, a-z, 0-9, colon, underscore, hyphen." },
     "business_task_id": { "type": "string", "minLength": 1, "maxLength": 256 }
   }
 }
