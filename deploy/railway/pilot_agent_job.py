@@ -49,9 +49,17 @@ GATEWAYS = {  # name -> upstream MCP url (Streamable HTTP)
     f"apify-{TENANT}": os.environ.get("GXG_APIFY_MCP", "https://mcp.apify.com?tools=" + ",".join(APIFY_TOOLS)),
 }
 # Landing engine (owner decision 2026-12-19): it runs on hermes-eu-01, not in this Railway project, so it has no default
-# address; the gateway is registered only once the deploy sets GXG_LANDING_MCP to its MCP URL.
+# address; the gateway is registered only once the deploy sets GXG_LANDING_MCP to its MCP URL. The engine refuses every
+# request without its gateway bearer, tools/list included, so ContextForge registers it with GXG_LANDING_GATEWAY_TOKEN
+# (a reference to pilot-agent.LANDING_GATEWAY_TOKEN; never printed) and setup fails closed without it.
+GATEWAY_AUTH: dict[str, str] = {}  # gateway name -> bearer ContextForge sends upstream
 if os.environ.get("GXG_LANDING_MCP"):
+    if not os.environ.get("GXG_LANDING_GATEWAY_TOKEN"):
+        raise SystemExit(
+            "GXG_LANDING_MCP is set without GXG_LANDING_GATEWAY_TOKEN: the engine needs its gateway bearer"
+        )
     GATEWAYS[f"landing-{TENANT}"] = os.environ["GXG_LANDING_MCP"]
+    GATEWAY_AUTH[f"landing-{TENANT}"] = os.environ["GXG_LANDING_GATEWAY_TOKEN"]
 # Gmail: Google's Gmail MCP as gateway gmail-<tenant>, registered by the owner in the operator UI with an OAuth client of the owner
 # and scope gmail.readonly (2026-12-03). Not in GATEWAYS: setup neither creates nor refreshes it (a refresh needs the
 # user's Google token); it builds Hermes's server from the tools the gateway already has. See docs/runbooks/gmail-hermes.md.
@@ -84,12 +92,12 @@ AGENT_ALLOWED = {  # other agents of the tenant: their own tool sets (owner deci
         "kb.document.propose_create",
         "kb.document.propose_update",
         *GMAIL_READ,  # owner goal 2026-12-19: read and search mail, never send, change or delete
-        # reVerse bundles (owner 2026-12-19): proposals only; a person approves publication, pairs/runs/renders run at once
+        # reVerse bundles (owner 2026-12-19): proposals only; a person approves publication, pairs and renders run at
+        # once; never bundle.run.add (run results come only from a person)
         "landing.catalog.list",
         "landing.page.propose_publish",
         "bundle.pairs.list",
         "bundle.pair.create",
-        "bundle.run.add",
         "creative.image.render",
     },
 }
@@ -131,8 +139,19 @@ class Api:
     def __call__(self, method, path, body=None, ok=(200, 201)):
         r = self.http.request(method, path, json=body)
         if r.status_code not in ok:
-            raise SystemExit(f"{method} {path} -> {r.status_code}: {r.text[:300]}")  # never carries a request secret
+            text = r.text
+            for secret in GATEWAY_AUTH.values():  # a validation error may echo the request body
+                text = text.replace(secret, "***")
+            raise SystemExit(f"{method} {path} -> {r.status_code}: {text[:300]}")
         return r.json() if r.content else None
+
+
+def gateway_body(name, url, team_id):
+    """POST /v1/gateways body; a gateway with a bearer (GATEWAY_AUTH) gets it as ContextForge's upstream auth."""
+    body = {"name": name, "url": url, "transport": "STREAMABLEHTTP", "teamId": team_id, "visibility": "team"}
+    if name in GATEWAY_AUTH:
+        body |= {"auth_type": "bearer", "auth_token": GATEWAY_AUTH[name]}
+    return body
 
 
 def ensure_agent_user(api, users):
@@ -202,11 +221,7 @@ def setup():
     gateways = {g["name"]: g for g in items(api("GET", "/v1/gateways?include_inactive=true&limit=0"), "gateways")}
     for name, url in GATEWAYS.items():
         if name not in gateways and name not in SKIP:
-            gateways[name] = api(
-                "POST",
-                "/v1/gateways",
-                {"name": name, "url": url, "transport": "STREAMABLEHTTP", "teamId": team["id"], "visibility": "team"},
-            )
+            gateways[name] = api("POST", "/v1/gateways", gateway_body(name, url, team["id"]))
     for name in [n for n in GATEWAYS if n not in SKIP]:  # re-discover: a gateway keeps the tools it was registered with
         api("POST", f"/v1/gateways/{gateways[name]['id']}/tools/refresh")
     tools = items(api("GET", "/v1/tools?include_inactive=true&limit=0"), "tools")

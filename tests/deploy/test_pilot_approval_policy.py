@@ -1,7 +1,8 @@
 """The pilot's approval policy (owner decisions 2026-12-02, 2026-12-19): Hermes sends to the owner's two own chats
 without a human, at most 30 per hour; the public group «Serbia IT Jobs» needs a human (Hermes reads mail since
 2026-12-19); the 31st proposal is rate_limited before any intent; everyone and everything else needs a human.
-reVerse bundles (owner 2026-12-19): every landing publication needs a person; pairs, runs and renders do not."""
+reVerse bundles (owner 2026-12-19): every landing publication needs a person; pairs and renders do not; Hermes never
+records a run (results come only from a person)."""
 
 from __future__ import annotations
 
@@ -67,7 +68,14 @@ def test_every_landing_publication_needs_a_human_even_with_an_auto_rule() -> Non
     assert policy.evaluate(widened, {}, req, lambda _rule: (0, 0)).mode == "human"  # require_approval wins (AP-01)
 
 
-@pytest.mark.parametrize("tool", ["bundle.pair.create", "bundle.run.add", "creative.image.render"])
+@pytest.mark.parametrize("tool", ["bundle.pair.create", "creative.image.render"])
 def test_hermes_bundle_writes_run_without_a_human(tool: str) -> None:
     req = policy.Request(tool, "write_reversible", REVERSE, HERMES)
     assert policy.evaluate(DOC, {}, req, lambda _rule: (0, 0)).mode == "not_required"
+
+
+def test_hermes_never_records_a_run_but_other_principals_may() -> None:
+    req = policy.Request("bundle.run.add", "write_reversible", REVERSE, HERMES)
+    assert policy.evaluate(DOC, {}, req, lambda _rule: (0, 0)).mode is None  # deny: no intent is stored
+    other = policy.Request("bundle.run.add", "write_reversible", REVERSE, PILOT)
+    assert policy.evaluate(DOC, {}, other, lambda _rule: (0, 0)).mode == "not_required"

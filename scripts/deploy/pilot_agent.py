@@ -32,6 +32,15 @@ from scripts.deploy import railway_deploy as rd
 VAULT = "pilot-agent"
 AGENT = os.environ.get("GXG_AGENT", "pilot")  # agent:t-pilot:<AGENT>; its token and ids are <AGENT>_AGENT_* in VAULT
 PREFIX = AGENT.upper()
+# The landing engine's MCP URL (it runs off Railway) and a reference to its gateway bearer in the vault: never read here.
+LANDING_VARS = (
+    {
+        "GXG_LANDING_MCP": os.environ["GXG_LANDING_MCP"],
+        "GXG_LANDING_GATEWAY_TOKEN": "${{pilot-agent.LANDING_GATEWAY_TOKEN}}",
+    }
+    if os.environ.get("GXG_LANDING_MCP")
+    else {}
+)
 APPROVAL = "deploy/railway/approval.Dockerfile"
 UI = "deploy/railway/ui.Dockerfile"
 # Runs in the ui image: the saved scope of the pilot (chat refs in the order the operator chose them) with the titles.
@@ -177,6 +186,7 @@ class Jobs:
                 "GXG_SKIP_GATEWAYS": os.environ.get("GXG_SKIP_GATEWAYS", ""),
                 "PLATFORM_ADMIN_EMAIL": "${{contextforge.PLATFORM_ADMIN_EMAIL}}",
                 "PLATFORM_ADMIN_PASSWORD": "${{contextforge.PLATFORM_ADMIN_PASSWORD}}",
+                **LANDING_VARS,
             },
         )  # fmt: skip
         ids, sealed = parse_log(lines)
