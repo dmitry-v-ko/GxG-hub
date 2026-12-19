@@ -994,6 +994,10 @@ described only as D6 and in the concept.
                                      its own action (for example a CRM lead through Hub propose)
 ```
 
+Enrichment is ordered **by an agent, for one person, when it judges the
+person promising** (a blogger as a venue, an author as a possible client).
+It is never run for all cards and never on a schedule (owner, 2026-12-19).
+
 1. Both branches get the card at the same time (section 16).
 2. Branch A finishes its action; it does not know branch B exists.
 3. Branch B asks for enrichment and waits only for itself. Its candidate is
@@ -1037,13 +1041,26 @@ Decided by the owner, 2026-12-19. Design only; no data is deleted now.
   existing card (new likes, comments, edits). A newer copy of the same item
   that arrives in normal collection is a duplicate by its dedupe key and does
   not extend the card's life.
-- **Enrichment is reused, not refreshed.** An entity card (section 18) is
-  fetched once and reused by every branch that needs it; there is no periodic
-  re-fetch. It lives while live cards still point to it and is deleted 14 days
-  after the last such card, under the same retention job.
+- **Enrichment only on request, reused, not refreshed.** An agent orders
+  enrichment of one person itself when it sees a promising blogger or an
+  author who may be a client (section 18). There is no bulk enrichment of all
+  cards and no periodic re-fetch. An entity card is fetched once and reused by
+  every branch that needs it.
+- **Retention of author cards is not agreed yet.** The 14 days apply to
+  signals only. Until the owner decides, author (entity) cards are not deleted
+  by the retention job and are not refreshed; the decision is open
+  (open question at the end of this section).
 - **Consumers keep what they took.** A consumer that took a card keeps its own
   snapshot as long as it needs (concept §3.3); warehouse deletion does not
   break a branch.
 - **What survives deletion:** only the aggregated statistics of section 14
   (counts, rates, costs per profile, source, binding and plan version), kept
   4 months, with no card content.
+
+### Open owner question
+
+- **How long are author cards kept?** Signals live 14 days; author cards
+  from enrichment have no agreed term yet. Options: same 14 days after the
+  last card that points to them; a longer fixed term (for example 90 days);
+  or until a consumer takes the person into its own system (for example the
+  CRM), after which the module deletes its copy.
