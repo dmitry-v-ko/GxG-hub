@@ -779,13 +779,15 @@ flowchart TD
 
 Универсальное утверждение (PR #25) остаётся для любых других upstream MCP; для отправки Gmail оно не нужно.
 
+**Этап 1 сделан 2026-12-19.** Hermes читает Gmail через Hub: сервер `vs-gmail-t-pilot-hermes` с четырьмя инструментами чтения, токен Google только `gmail.readonly` хранится в шлюзе для пользователя Hermes, PDP разрешает их только Hermes. Вход Google от имени Hermes и проверка — `docs/runbooks/gmail-hermes.md`.
+
 ## Изменения от 2026-12-02
 
 Решение владельца: Hermes (личный ассистент и голосовой канал владельца) — агент `agent:t-pilot:hermes` пилота, отправляет сообщения в Telegram без утверждения человеком. Новой реализации не потребовалось, всё уже было в коде:
 
 | Нужно владельцу | Чем сделано |
 | --- | --- |
-| Режим `auto` для действия с эффектом | Правило `auto_approve` политики утверждения (AP-01, `policies/pilot/approval/t-pilot.yaml`, `tg-propose-hermes-auto`): только `telegram.message.propose`, только Hermes, только три чата его grant `tg-hermes-propose` |
+| Режим `auto` для действия с эффектом | Правило `auto_approve` политики утверждения (AP-01, `policies/pilot/approval/t-pilot.yaml`, `tg-propose-hermes-auto`): только `telegram.message.propose`, только Hermes, только два собственных чата владельца из его grant `tg-hermes-propose`; публичная группа «Serbia IT Jobs» — через человека (решение владельца 2026-12-19, Gmail для Hermes) |
 | Лимит в час, отказ `rate_limited` | Квота `propose_per_requester_per_hour: 30` (AP-05): 31-е предложение за час — `rate_limited` с `retry_after_s`, intent не создаётся; `limits.max_per_hour: 30` у правила `auto` — второй предел |
 | По умолчанию — человек | Без правила `auto_approve` `external_effect` идёт к человеку (AP-01); пилотный агент — правило `tg-propose-human` |
 | Утверждение без passkey | AS-30a (2026-11-24): решение без `step_up_required` — одна кнопка в OIDC-сессии; passkey только для `high_risk` и правил со `step_up: true` |
