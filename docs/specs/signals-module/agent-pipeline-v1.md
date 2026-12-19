@@ -1027,9 +1027,22 @@ It is never run for all cards and never on a schedule (owner, 2026-12-19).
 | What to do with the enriched author | The consumer of branch B (its Mastra workflow) |
 
 Article research for content stays inside the content consumer and is not
-enrichment (D6); the boundary is in 18.4.
+enrichment (D6); the boundary is in 18.5.
 
-### 18.4 Topics as entities (owner, 2026-12-19)
+### 18.4 General rule: enrichment of any object, on request (owner, 2026-12-19)
+
+- An agent may order enrichment of **any** object it found, whatever its
+  type. Person (author, blogger, possible client), topic and publication are
+  examples only; the list of kinds is open.
+- A new kind is data, not code: an entity kind name, a key rule (how to
+  identify the object) and an enrichment capability with its bindings
+  (section 12). The core, the tools and the agents do not change.
+- Always on an agent's request, for one object at a time; never in bulk for
+  all cards and never refreshed automatically or on a schedule.
+- Every result is a shared entity card, reused by all branches, under the
+  same budget, price cap and retention rules (sections 18–19).
+
+### 18.5 Examples: persons and topics
 
 An agent may also order enrichment of a **topic** it found, on request, the
 same way as for a person. Entity kinds:
@@ -1057,6 +1070,9 @@ same way as for a person. Entity kinds:
 | Ordered by | Any agent or branch, through `signals.enrichment.request(kind="topic")` | The content agent inside its own branch |
 | Stored | In the module, under the rules of section 19 | In the content agent's own storage, never in the warehouse |
 | Budget | Enrichment budget (D6, price cap per call) | The content agent's own budget |
+
+For a publication as an object (for example its full comment thread), the
+key is the card's own source id and the result attaches to that card.
 
 The content agent may read the topic card as an input to its research, but
 its research never writes back into the warehouse.
