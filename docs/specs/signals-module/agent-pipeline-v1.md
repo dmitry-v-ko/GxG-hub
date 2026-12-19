@@ -303,9 +303,69 @@ personal data rule.
    collection on its own within the limits of section 6. Profile and budget
    changes need the owner's prior consent. This is an architecture decision
    only: current collection stays paused, nothing is built or started.
-3. **Mastra in the first version?** Recommended: no; return it only if
-   scoring grows into a multi-step workflow.
+3. **Mastra in the first version?** Open. Assessment for one-step scoring
+   with input and output processors and tracing is in section 11.
+   Recommended: the filter and refinement rules live in the core either way;
+   the first `ScoringPort` adapter calls OpenRouter directly, and a Mastra
+   adapter is added later if Studio traces or evals are wanted.
 4. **First two sources?** Recommended: Google search through Apify and one
    RSS parser; the owner may name others.
 5. **Start the new store empty** (concept Q-S2)? Recommended: yes; the old
    `signal_v12` tables are frozen, not deleted.
+
+## 11. Mastra or a direct OpenRouter call for scoring
+
+Owner request (2026-12-19): assess Mastra already for one-step scoring:
+input processors to filter in code before any LLM cost, output processors to
+check and refine the score, and tracing. Both options are adapters behind
+`ScoringPort`; nothing here is built. Mastra facts are from the Mastra docs
+(`@mastra/core` 1.x, the version `gxg_agents_v2` uses, `^1.71`).
+
+### One example
+
+Profile GXG: "руководители продаж B2B SaaS, которым мешает долгий цикл
+сделки". Two cards arrive:
+
+- **A**, Reddit: "Our B2B deal cycle is 6 months, any CRM that helps?",
+  collected today, posted 40 days ago.
+- **B**, Reddit: "Buy 10k followers cheap, DM me".
+
+| Stage | Rule (ours, written in both options) | A | B |
+| --- | --- | --- | --- |
+| 1. Pre-check, before the LLM | spam patterns, language in {ru, en}, text ≥ 80 chars, duplicate of an already scored card, author blocklist | pass | **cut**: `spam_pattern`, cost 0 |
+| 2. LLM | structured output `{score 1..10, reason}` | raw 7, "B2B, pain = long deal cycle, asks for a tool" | — |
+| 3. Post-check | schema valid; score in range; reason non-empty and ≤ 500 chars; **stale cap**: posted > 30 days ago → at most 5 | final **5**, adjustment `stale_cap 7→5` | — |
+| Record | one row in `scores` | raw 7, final 5, adjustments, model, profile version, cost | stage `pre_check`, reason `spam_pattern`, no model, cost 0 |
+
+The `scores` row is the source of truth for "why this score" and "why this
+card was cut", in both options. Traces are a debugging aid next to it, not a
+second record.
+
+### Comparison
+
+| Question | Mastra adapter | Direct OpenRouter adapter |
+| --- | --- | --- |
+| **Ready out of the box** | Agent with `inputProcessors` (`processInput` can `abort(reason, {metadata})` before the model is called; `generate()` then returns `result.tripwire` with the reason and `finishReason: 'other'`); `outputProcessors` (`processOutputResult` sees text and token usage, can `abort` or `abort({retry: true})` with `maxProcessorRetries`); structured output with a schema and `errorStrategy`; model routing string `openrouter/...`; tracing through `@mastra/observability` (storage exporter, Langfuse, OpenTelemetry; `tracingOptions.metadata` carries card and profile ids); Studio to view traces | `fetch` to OpenRouter with a JSON schema response format and token usage in the answer; nothing else |
+| **Rules we still write** | All rules of the example: spam patterns, language, length, duplicates, blocklist, stale cap, range and reason checks, the budget ledger, the `scores` row. Mastra gives the hooks, not the rules | The same rules, plus ~30 lines: schema validation (zod), one retry on invalid output, timeout |
+| **Source and final score, cut reason** | Raw score is the structured output; final score and adjustments must be written by our post-check into `scores`, because an output processor refines messages, not our typed record. Cut reason comes from `result.tripwire.payload` and is copied into `scores`. The trace shows the same in Studio | Our pre-check and post-check return the cut reason and adjustments directly; written into `scores` in one place |
+| **Where the rules live** | Risk: rules written as Mastra processors stay inside the adapter, so swapping the adapter loses them | Rules are pure core functions; any adapter gets them |
+| **Dependencies** | `@mastra/core`, `@mastra/observability`, a storage for traces (`@mastra/pg`), and their tree; frequent releases (the old system followed 1.x upgrades) | `zod` only |
+| **Running cost** | Same model cost. More memory per process; trace storage of about 3–5 spans per card, about 30–50 thousand rows a day at 10,000 cards, needs its own retention | Same model cost; no trace storage beyond `scores` |
+| **Reuse of v12** | `adapters/mastra-scoring.ts` is a Mastra adapter already (structured output, strict schema, cost hook, checks of returned ids) | Its prompt, schema and checks move over as is; only the call changes |
+
+### Recommendation
+
+1. **Rules in the core, in both options.** The pre-check (stage 1) and
+   post-check (stage 3) are pure functions in the core, run around any
+   `ScoringPort` adapter, and write the `scores` row with raw score, final
+   score, adjustments and cut reason. This keeps the agent and the adapter
+   replaceable and keeps one source of truth.
+2. **First adapter: direct OpenRouter.** For one model call with a fixed
+   schema, Mastra's processors would only wrap rules we write anyway, and its
+   tracing duplicates the `scores` row. Fewer dependencies, less memory, no
+   second store.
+3. **Mastra adapter later, by a clear trigger:** the owner wants traces and
+   evals in Studio, or scoring grows into several steps (for example
+   enrichment before scoring). Then `mastra-scoring.ts` becomes the adapter,
+   Mastra input and output processors only call the core rules, and nothing
+   else in the module changes.
