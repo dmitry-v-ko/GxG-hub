@@ -617,3 +617,106 @@ the input and output mapping, limits and price.
 | Hub config | Only for a new outbound network target or secret |
 
 Switching between two Apify actors (L1 → L2) is a bindings-data change only.
+
+## 14. Feedback from scoring to search settings
+
+Owner requirement (2026-12-19): from the start, scoring results tune the
+search on their own. The agent changes keywords, depth and the other
+parameters a binding allows, for Apify actors and other providers, without
+manual tuning by the owner. Main metric per profile, source, provider and
+settings version: **the share of scored cards that pass the score threshold**.
+Inside the approved profile and budget the agent tunes alone; changes to the
+profile, the scoring criteria (including the threshold) or the budget need the
+owner's approval. Design only.
+
+### 14.1 What can be tuned and by whom
+
+- **Search plan:** one versioned record per (tenant, profile, capability):
+  keywords, period, depth (`limit`), and the extra public inputs the
+  capability exposes (for example language or subreddit list). It is written
+  in capability terms, so it survives a provider swap (section 13).
+- **Tunable ranges are data on the binding:** each binding declares which
+  public inputs it accepts and their bounds (for example `limit` 10–200,
+  `period` day/week/month, at most 20 keywords). The core refuses a plan
+  outside them, or whose projected cost does not fit the budget.
+
+| Agent alone | Owner approval |
+| --- | --- |
+| Propose and test a new plan variant; promote a winner; roll back a loser | Profile text, scoring criteria, score threshold, budgets |
+| Choose binding preference between already published bindings | Publishing a new binding, any paid probe |
+
+The agent never sees or changes scoring, so it cannot raise the share by
+loosening the judge.
+
+### 14.2 Metrics
+
+Computed by the core from the `scores` and runs records, keyed by profile
+version, scorer version, capability, binding and plan version (a change of
+profile or scorer version starts fresh numbers):
+
+| Metric | Meaning |
+| --- | --- |
+| **Pass rate** (main) | passed ÷ scored, threshold fixed by the owner |
+| **Useful unique** | passed cards that were new to the warehouse (dedupe across all bindings and plans), per day |
+| **Cost per useful** | collection + scoring cost ÷ useful unique |
+| **Volume** | scored cards per day |
+
+### 14.3 Comparing variants (champion and challenger)
+
+1. The current plan is the **champion**. The agent proposes one
+   **challenger** that differs in one thing (for example two keywords).
+2. Runs alternate between them on the same schedule, so both see the same
+   days. The challenger takes at most half the runs and fits in the budget.
+3. **Enough sample:** a decision is allowed only when each has at least 300
+   scored cards and 30 passed cards, or after 21 days; an inconclusive test
+   keeps the champion.
+4. **Promote** only if all hold:
+   - pass rate is better with 95 % confidence (two-proportion test);
+   - useful unique per day is not lower by more than 10 %;
+   - cost per useful is not higher by more than 20 %.
+5. The thresholds above are code constants of the module, changed only with
+   the owner's approval.
+
+Rule 4 is what keeps the share from rising by losing volume: a narrower query
+with a higher rate but fewer useful cards is rejected.
+
+### 14.4 Rollback
+
+- After a promotion the previous champion is kept. If over the next 7 days the
+  new plan's pass rate falls below the lower confidence bound it was promoted
+  with, or useful unique per day falls more than 20 % under the old
+  champion's, the code restores the previous plan by itself and writes an
+  event; the agent is told and must not retry the same change for 14 days.
+- At most one running test and two promotions per week per (profile,
+  capability), so changes stay readable.
+- Every plan version, test and decision is a row with the agent's reason;
+  "why did LinkedIn search change" is answered from the log.
+
+### 14.5 Example: LinkedIn, profile GXG
+
+Champion v3: keywords "long sales cycle", "B2B CRM"; period week; limit 50;
+binding L1 (Apify MCP).
+
+| Week | Plan | Scored | Passed | Pass rate | Useful unique | Cost per useful | Decision |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1–2 | v3 | 700 | 84 | 12 % | 78 | $0.054 | baseline |
+| 3 | v3 (champion) | 350 | 42 | 12 % | 40 | $0.053 | — |
+| 3 | v4 (challenger: "B2B CRM" → "deal velocity", "sales cycle too long") | 330 | 66 | 20 % | 61 | $0.035 | **promote**: rate better (p < 0.01), more useful, cheaper |
+| 5 | v5 (challenger: only "9 month sales cycle") | 90 | 31 | 34 % | 19 | $0.070 | **reject**: rate higher, but useful −69 % and cost +100 % |
+| 6 | v4 after promotion | 320 | 26 | 8 % | 24 | $0.090 | **auto rollback** to v3: rate under v4's lower bound |
+
+Changing the provider during this (L1 → L2) keeps the plan v3/v4; metrics for
+L2 start fresh because they are keyed by binding.
+
+### 14.6 Hexagonal placement
+
+| Part | Layer |
+| --- | --- |
+| Search plan, tunable ranges check, metrics, sample-size rule, promotion and rollback rules | Core (pure functions) |
+| `ProposeVariant`, `EvaluateTests` (run by the scheduler tick), `RollBackPlan` | Application use cases |
+| Plans, tests, metric reads | `StorePort` (Postgres views over `scores` and runs) |
+| Plan → provider input | existing binding input mapping in the `apify-mcp` / `http` adapter |
+| `signals.search_plan.get / propose_variant / tests.status` | Hub MCP tools for the agent |
+| Choosing what to try next (keywords from passed cards' text, depth) | Pipeline agent (Claude or Codex) |
+
+No adapter knows about tests or metrics; no core rule knows about Apify.
