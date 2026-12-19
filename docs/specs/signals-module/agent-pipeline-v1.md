@@ -997,10 +997,11 @@ profiles**, for two separate goals, each with its own criteria:
     automatically, with no CRM-agent check. The search's date is when the
     fact was observed (post date or enrichment fetch date); the CRM value's
     date is the time that field was last changed in Twenty (from its change
-    history; if not available, the record's last update time). If the
-    search's information has no date, the current Twenty value is kept on a
-    conflict (owner, 2026-12-19). Information without a direct date is
-    rated by indirect signs (16.9). Source tags
+    history; if not available, the record's last update time).
+    Information without a direct date: the agent judges its freshness from
+    indirect signs and decides itself whether to update (owner's final
+    decision, 16.9; replaces the earlier "undated keeps the current value"
+    rule). Source tags
     are never replaced: earlier tags stay, new ones are added. The search's
     own evidence stays in the «Поиск сигналов: …» fields (latest selection,
     below).
@@ -1100,11 +1101,14 @@ headline on a post 0.8, third-party aggregator 0.6. Freshness from the date
 used: 1.0 up to 30 days, 0.7 up to 180 days, 0.4 older; level C gets 0.3 by
 activity alone, level D 0.
 
-**Replacement.** Levels A and B follow the owner's rule "the later date
-wins" (16.7); level D keeps the current Twenty value (owner). Whether level C
-may ever replace a Twenty value automatically is **open**; until decided, a
-level C value does not replace anything and is only stored with its
-confidence for the CRM agent.
+**Replacement (owner's final decision, 2026-12-19).** Fresher information
+replaces older. For undated information the **agent** judges which is more
+current, using the indirect signs above, and decides itself whether to
+update the field; no separate approval. This replaces the earlier hard rule
+"undated information keeps the current Twenty value". The levels and the
+confidence number above are the agent's guide, not a hard gate; every
+decision is written with the level, confidence and the agent's reason into
+the «Поиск сигналов: …» fields, so the CRM agent can audit it later.
 
 ## 17. Earlier descriptions of signal search (found and used)
 
