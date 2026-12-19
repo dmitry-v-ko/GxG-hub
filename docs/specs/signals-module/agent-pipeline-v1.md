@@ -1,7 +1,7 @@
 # Signals module: agent-run pipeline on the VDS
 
 **Status:** architect's proposal for discussion with the owner, 2026-12-19.
-Section 10: questions 1, 2, 4 and 5 are decided by the owner; question 3 is open. Hexagonal architecture is a mandatory requirement of the owner (section 13).
+Section 10: all five questions are decided by the owner. Open: the boundaries of the actions area (section 16). Hexagonal architecture is a mandatory requirement of the owner (section 13).
 Not accepted as a whole, not implemented. No code, deployment, data or access change is
 authorized by this document. Old collection (`signal-source-collection-v12`)
 stays paused.
@@ -239,7 +239,7 @@ them, the agent runs the flow, all on the VDS.
 | One container `signals` on the VDS, schema `signals` in the VDS Postgres, capped at 2 GB / 2 cores | Embedding pre-filter |
 | Two capabilities (owner, question 4): Reddit search and LinkedIn search, through Apify MCP in Hub, with capability + bindings (section 12) | Google, YouTube, Telegram; non-Apify bindings (the contract is ready for them, none is built now) |
 | Queue on Postgres (`SKIP LOCKED`), 2 fetch and 2 score workers | Enrichment |
-| Scoring by one LLM call against plain-text profiles | Profile auto-refinement from reactions |
+| Scoring through the Mastra adapter (pre-check, one model call, post-check, tracing) against plain-text profiles | Profile auto-refinement from reactions |
 | Six tools from section 5, registered in Hub | Status page |
 | Hard limits from section 6 in code, with tests for each | Per-tenant scoring budget split |
 | Claude and Codex as pipeline agents (question 1, section 15): one shared skill, one Hub grant, one controller at a time; runs every 15 min and on events | Other agents |
@@ -273,10 +273,9 @@ Taken from `gxg_agents_v2`, `mastra/src/mastra/domains/signal-intelligence`
 
 Not taken: Mastra schedules (`manage-automation.ts`) and the Supabase
 storage (replaced by the governor, the queue and the VDS schema), action
-candidates and the inbox (workers own actions), the UI. Mastra itself is not needed in the first version: the scoring call and
-the queue are small enough without it. `ScoringPort` lets a Mastra workflow
-come back later with no core change (concept A2 is kept as an option, not a
-requirement).
+candidates and the inbox (workers own actions), the UI. Mastra is used for scoring from the first version (owner, question 3;
+section 11.4); `adapters/mastra-scoring.ts` and the scoring agent are
+reused. The queue and schedules stay outside Mastra.
 
 ## 9. What this changes in the concept
 
@@ -304,11 +303,12 @@ personal data rule.
    collection on its own within the limits of section 6. Profile and budget
    changes need the owner's prior consent. This is an architecture decision
    only: current collection stays paused, nothing is built or started.
-3. **Mastra in the first version?** Open. Assessment for one-step scoring
-   with input and output processors and tracing is in section 11.
-   Recommended: the filter and refinement rules live in the core either way;
-   the first `ScoringPort` adapter calls OpenRouter directly, and a Mastra
-   adapter is added later if Studio traces or evals are wanted.
+3. **Mastra in the first version?** **Decided by the owner, 2026-12-19:**
+   yes, Mastra for scoring: input processors (pre-check before the model),
+   output processors (post-check and refinement) and tracing. The rules stay
+   core functions; Mastra processors only call them (section 11.4). The owner
+   also adds a second area, **actions**; its boundaries are still being
+   settled (section 16).
 4. **First two sources?** **Decided by the owner, 2026-12-19:** Google +
    RSS is rejected; Reddit search and LinkedIn search are mandatory in the
    first version. Apify through its official MCP in Hub is the main provider;
@@ -362,7 +362,7 @@ second record.
 | **Running cost** | Same model cost. More memory per process; trace storage of about 3–5 spans per card, about 30–50 thousand rows a day at 10,000 cards, needs its own retention | Same model cost; no trace storage beyond `scores` |
 | **Reuse of v12** | `adapters/mastra-scoring.ts` is a Mastra adapter already (structured output, strict schema, cost hook, checks of returned ids) | Its prompt, schema and checks move over as is; only the call changes |
 
-### Recommendation
+### Recommendation (before the owner's decision)
 
 1. **Rules in the core, in both options.** The pre-check (stage 1) and
    post-check (stage 3) are pure functions in the core, run around any
@@ -378,6 +378,29 @@ second record.
    enrichment before scoring). Then `mastra-scoring.ts` becomes the adapter,
    Mastra input and output processors only call the core rules, and nothing
    else in the module changes.
+
+### 11.4 Owner decision: Mastra for scoring
+
+Decided 2026-12-19: scoring runs on Mastra from the first version.
+
+- **Adapter.** `mastra-scoring` implements `ScoringPort`, built from the
+  reused `adapters/mastra-scoring.ts` and the scoring agent: one model call
+  through OpenRouter with structured output and a cost hook.
+- **Input processor** calls the core pre-check (stage 1 of the example). A cut
+  card ends with `abort(reason, {metadata})`; the adapter turns the tripwire
+  into a `pre_check` result with the reason, cost 0.
+- **Output processor** calls the core post-check (stage 3): schema, range,
+  reason, stale cap. A broken answer gets one retry (`maxProcessorRetries:
+  1`); refinements come back as adjustments.
+- **Record.** The adapter returns raw score, final score, adjustments or cut
+  reason; the application writes the `scores` row. That row stays the source
+  of truth.
+- **Tracing.** `@mastra/observability` with traces in the module's Postgres
+  (`@mastra/pg`), card, profile and plan ids in `tracingOptions.metadata`,
+  kept 14 days like the cards. Studio is used to read traces.
+- **Hexagonal check.** The rules are core functions; Mastra only hosts the
+  call. The pre-check and post-check are unit-tested without Mastra, and an
+  architecture test forbids importing Mastra outside the adapter.
 
 ## 12. Reddit and LinkedIn: Apify MCP, capability + bindings
 
@@ -565,9 +588,9 @@ pipeline agent.**
      outbound  │ Collection  │ Scoring     │ Store       │ Queue      │ Clock, Events
      ports     │ Transport   │ Port        │ Port        │ Port       │
                ▼             ▼             ▼             ▼            ▼
-   driven   apify-mcp      openrouter    postgres      postgres     system clock,
+   driven   apify-mcp      mastra        postgres      postgres     system clock,
    adapters (Hub gateway)  (direct;      (VDS schema   (SKIP LOCKED) events table
-            http (later)   Mastra later) signals)
+            http (later)   (OpenRouter)  signals)
 ```
 
 | Layer | Owns | Knows nothing about |
@@ -575,7 +598,7 @@ pipeline agent.**
 | **Core** | Card, capability and its public input, binding route choice, declarative mapping, dedupe, governor limits, budget ledger, pre/post-check rules, profile versions, score record | Apify, actor ids, MCP, HTTP, SQL, the LLM vendor, Mastra, Hub, the agent |
 | **Application** | Use cases that load state through ports, call the core, save the result | Which adapter is behind a port |
 | **Outbound ports** | `CollectionTransport` (start, status, page, cancel, usage), `ScoringPort`, `StorePort`, `QueuePort`, `Clock`, `EventLog` | — |
-| **Driven adapters** | `apify-mcp` (calls the Apify MCP gateway through Hub), `http` (later), `openrouter`, `postgres-store`, `postgres-queue` | Business rules |
+| **Driven adapters** | `apify-mcp` (calls the Apify MCP gateway through Hub), `http` (later), `mastra-scoring` (model through OpenRouter), `postgres-store`, `postgres-queue` | Business rules |
 | **Driving adapters** | Hub MCP server (`signals.*` tools), scheduler tick, worker loops | Business rules; they only map a call to a use case |
 
 Rules enforced by an architecture test (the old `signal_v12` already has
@@ -588,7 +611,7 @@ adapter; only the composition root wires adapters to ports.
 | Concern | Core | Port | Adapter |
 | --- | --- | --- | --- |
 | LinkedIn and Reddit search | capability `linkedin.posts.search` / `reddit.posts.search`, route choice, mapping to card, dedupe | `CollectionTransport` | `apify-mcp` with a binding per actor; `http` for a non-Apify provider |
-| Scoring | pre-check and post-check rules, score record | `ScoringPort` | `openrouter`, later Mastra (section 11) |
+| Scoring | pre-check and post-check rules, score record | `ScoringPort` | `mastra-scoring` (section 11.4) |
 | Storage | card, retention rule, score record shape | `StorePort` | `postgres-store` on the VDS |
 | Load control | governor limits, modes, breaker | `QueuePort`, `EventLog` | `postgres-queue`, events table |
 | Control through Hub | use cases and their checks | inbound use cases | Hub MCP server; Hub owns access, grants, approvals and audit |
@@ -774,3 +797,53 @@ The lease, state versions and the event log are core and application rules
 behind `StorePort`; the agents are outside the module and are interchangeable
 callers of the same driving adapter (the Hub MCP server). Adding a third agent
 is one more principal with the same grant role and the same skill.
+
+## 16. Second area: actions (boundaries open)
+
+Owner decision (2026-12-19): besides scoring, the module gets a second area,
+**actions**: what happens with a card that passed the threshold. Its
+boundaries are still being settled; nothing here authorizes executing any
+action.
+
+### 16.1 Fixed already
+
+- **Hexagonal.** Actions are a separate area of the core with its own inbound
+  use cases and an outbound `ActionPort`; scoring and collection do not know
+  about it. An action adapter never contains business rules.
+- **Effects go through Hub.** Anything that changes the outside world (CRM
+  record, message, content draft) is a Hub `propose`, decided by the owner or
+  an approval policy, executed by the Hub Effect Executor
+  ([effects and approval](../effects-and-approval-v1.md)). The module only
+  proposes; it holds no credentials for effects.
+- **State in the system.** Action candidates, attempts and outcomes are rows
+  in the module's database with their reason and author, the same as the rest
+  of the pipeline (section 15.2).
+- **Reuse.** The old `signal_v12` action model (Action catalog → tenant
+  workflow → action candidate → attempt → outcome; `core/actions.ts`,
+  `catalog/actions.ts`, `adapters/gxg-hub/action-handler.ts`, spec
+  `docs/specs/domains/signal-intelligence/actions.md` v0.4) is the starting
+  point; the old code review marked most of it "drop", so it is re-checked
+  once the boundaries are set.
+
+### 16.2 Shape (draft)
+
+```text
+scores (passed) ──► ActionRules (core): which action candidates a card creates
+                     │
+                     ▼
+               action_candidates ──► agent or worker takes one
+                                         │ read-only actions: done in the module
+                                         │ effects: Hub propose ─► approval ─► Executor
+                                         ▼
+                                    outcome (taken / rejected / done) ──► reactions feed (section 14)
+```
+
+### 16.3 Open questions for the owner
+
+1. Which actions are in scope first (for example: hand to Marketer, create a
+   CRM lead in Twenty, draft a reply, notify in Telegram)?
+2. Does the module create action candidates itself, or only offer scored
+   cards and let workers decide (concept §1 A3 put actions with workers)?
+3. Which actions may run without the owner's approval, if any?
+4. Is an outcome fed back into the search tuning of section 14 as a fourth
+   metric (for example "taken into work")?
