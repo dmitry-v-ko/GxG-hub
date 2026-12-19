@@ -1,5 +1,9 @@
 # Signals module: agent-run pipeline on the VDS
 
+**Implementation:** repository `gxg-signals-service` (private). Hub tool names have
+exactly three parts, so the lease tools are `signals.lease.acquire` and
+`signals.lease.release`.
+
 **Status:** accepted by the owner on 2026-12-19, with the corrections recorded
 below; development of the first version is authorized. Not authorized: live
 collection, paid runs, writing real data to the CRM. Open owner questions stay
@@ -756,8 +760,10 @@ the system when the agent changes. Design only.
 - **Access:** two Hub principals, `signals-agent-claude` and
   `signals-agent-codex`, with one shared grant role `signals-pipeline-operator`.
   Same rights; the audit shows which agent did what.
-- **Instructions:** one skill, written for any LLM (no product names), kept in
-  the owner's skills warehouse and installed for both agents. It says: read
+- **Instructions:** one skill, written for any LLM (no product names),
+  installed for both agents. It lives in the module repository
+  (`skills/signals-pipeline-operator/SKILL.md` in `gxg-signals-service`), not in
+  the skills warehouse: the warehouse only takes skills proven across projects. It says: read
   `signals.pipeline.status` and the latest events first; act only through the
   tools; give a reason on every change; never change profile, criteria,
   threshold or budget (owner approval); what to do on overload, breaker,
@@ -777,7 +783,7 @@ switch loses nothing.
 Two agents acting at once could fight (one pauses, the other resumes). The
 module holds a **controller lease**:
 
-- `signals.pipeline.lease.acquire()` gives the lease to the caller if it is
+- `signals.lease.acquire()` gives the lease to the caller if it is
   free or expired; the lease lasts 30 minutes and is renewed on every run.
 - Every changing tool requires the current lease and the state version the
   agent read; a stale version or a missing lease is refused. Read tools work
