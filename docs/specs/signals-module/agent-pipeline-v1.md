@@ -1,7 +1,7 @@
 # Signals module: agent-run pipeline on the VDS
 
 **Status:** architect's proposal for discussion with the owner, 2026-12-19.
-Section 10: questions 2 and 4 are decided by the owner; question 1 is narrowed to Claude or Codex; questions 1, 3 and 5 are open.
+Section 10: questions 2, 4 and 5 are decided by the owner; question 1 is narrowed to Claude or Codex; questions 1 and 3 are open. Hexagonal architecture is a mandatory requirement of the owner (section 13).
 Not accepted as a whole, not implemented. No code, deployment, data or access change is
 authorized by this document. Old collection (`signal-source-collection-v12`)
 stays paused.
@@ -317,8 +317,11 @@ personal data rule.
    another Apify actor, a third-party service or an own parser can serve the
    same capability with no change to the core or the agent. No extra parsers
    are built now. Details and reuse in section 12.
-5. **Start the new store empty** (concept Q-S2)? Recommended: yes; the old
-   `signal_v12` tables are frozen, not deleted.
+5. **Start the new store empty** (concept Q-S2)? **Decided by the owner,
+   2026-12-19:** yes. The old signal data is not needed at all: no transfer
+   and no archive or dump (this replaces the dump in concept Q-S2). The
+   existing `signal_v12` tables are not deleted now; this is a design
+   decision with no change to the running system. Code reuse stands.
 
 ## 11. Mastra or a direct OpenRouter call for scoring
 
@@ -536,3 +539,76 @@ Has to be written:
 Not written now: `http` bindings, own parsers, more Apify actors. The `http`
 binding kind is specified above so they can be added later without touching
 the core or the agent.
+
+## 13. Hexagonal boundaries (mandatory)
+
+Owner requirement (2026-12-19): the whole pipeline is hexagonal. Acceptance
+criterion: **changing the LinkedIn provider changes no business logic and no
+pipeline agent.**
+
+### 13.1 Map
+
+```text
+                       driving (inbound) adapters
+   ┌───────────────────────────────────────────────────────────────────┐
+   │ MCP server through Hub      scheduler tick (1 min)      workers    │
+   │ signals.* tools             governor + job loop          fetch/score│
+   └──────────────┬──────────────────────┬────────────────────┬─────────┘
+                  ▼                      ▼                    ▼
+           ┌──────────── application (use cases, inbound ports) ────────────┐
+           │ OrderCollection · RunCollectionJob · ScoreCard · SetPipelineMode│
+           │ ProposeProfile · QueryCards · ProposeBinding/Test/Publish       │
+           ├──────────────────────────── core (pure) ───────────────────────┤
+           │ capability · binding route choice · declarative mapping → card │
+           │ dedupe · governor limits · budget ledger · pre/post-check rules│
+           │ profile versions · score record                                │
+           └───┬─────────────┬─────────────┬─────────────┬────────────┬─────┘
+     outbound  │ Collection  │ Scoring     │ Store       │ Queue      │ Clock, Events
+     ports     │ Transport   │ Port        │ Port        │ Port       │
+               ▼             ▼             ▼             ▼            ▼
+   driven   apify-mcp      openrouter    postgres      postgres     system clock,
+   adapters (Hub gateway)  (direct;      (VDS schema   (SKIP LOCKED) events table
+            http (later)   Mastra later) signals)
+```
+
+| Layer | Owns | Knows nothing about |
+| --- | --- | --- |
+| **Core** | Card, capability and its public input, binding route choice, declarative mapping, dedupe, governor limits, budget ledger, pre/post-check rules, profile versions, score record | Apify, actor ids, MCP, HTTP, SQL, the LLM vendor, Mastra, Hub, the agent |
+| **Application** | Use cases that load state through ports, call the core, save the result | Which adapter is behind a port |
+| **Outbound ports** | `CollectionTransport` (start, status, page, cancel, usage), `ScoringPort`, `StorePort`, `QueuePort`, `Clock`, `EventLog` | — |
+| **Driven adapters** | `apify-mcp` (calls the Apify MCP gateway through Hub), `http` (later), `openrouter`, `postgres-store`, `postgres-queue` | Business rules |
+| **Driving adapters** | Hub MCP server (`signals.*` tools), scheduler tick, worker loops | Business rules; they only map a call to a use case |
+
+Rules enforced by an architecture test (the old `signal_v12` already has
+`architecture.test.ts` for this; it is ported): core imports nothing outside
+the core; application imports only core and ports; no adapter imports another
+adapter; only the composition root wires adapters to ports.
+
+### 13.2 Where each concern sits
+
+| Concern | Core | Port | Adapter |
+| --- | --- | --- | --- |
+| LinkedIn and Reddit search | capability `linkedin.posts.search` / `reddit.posts.search`, route choice, mapping to card, dedupe | `CollectionTransport` | `apify-mcp` with a binding per actor; `http` for a non-Apify provider |
+| Scoring | pre-check and post-check rules, score record | `ScoringPort` | `openrouter`, later Mastra (section 11) |
+| Storage | card, retention rule, score record shape | `StorePort` | `postgres-store` on the VDS |
+| Load control | governor limits, modes, breaker | `QueuePort`, `EventLog` | `postgres-queue`, events table |
+| Control through Hub | use cases and their checks | inbound use cases | Hub MCP server; Hub owns access, grants, approvals and audit |
+| Pipeline agent | — (outside the module) | the `signals.*` tools | Claude or Codex, through Hub |
+
+Bindings are **data**, not code: a binding row names the transport adapter
+kind (`apify-mcp` or `http`), the provider target (actor id and build, or URL),
+the input and output mapping, limits and price.
+
+### 13.3 Checking the criterion: switch LinkedIn from L1 to L3
+
+| Part | Changes? |
+| --- | --- |
+| Pipeline agent and its skill | No: it still calls `signals.collection.order("linkedin.posts.search", ...)` |
+| `signals.*` tools in Hub | No |
+| Core and application | No: route choice and mapping are generic |
+| Card, store, scoring | No: L3 maps into the same card |
+| Bindings data | Yes: add L3 (kind `http`, its mapping, limits, price), set its priority or a tenant preference; L1 stays or is disabled |
+| Adapters | Only if L3 is the first `http` provider ever: the `http` transport adapter is added once; after that, every next `http` provider is data only |
+| Hub config | Only for a new outbound network target or secret |
+
+Switching between two Apify actors (L1 → L2) is a bindings-data change only.
