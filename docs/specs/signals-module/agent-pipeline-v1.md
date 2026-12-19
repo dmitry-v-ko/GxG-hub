@@ -1003,8 +1003,9 @@ described only as D6 and in the concept.
    governor limits as collection.
 5. The result is a shared **entity card** with its fetch date (D6), stored as a
    versioned enrichment projection (v1.3). Any later branch that needs the same
-   author within the freshness window (default 7 days) gets it without a new
-   paid trip: the job key is entity + kind + window.
+   author gets it without a new paid trip: the job key is entity + kind.
+   Enrichment already fetched is reused as is and never refreshed on a
+   schedule (owner, section 19).
 6. Branch B is told "entity ready" (event, and the entity shows in its next
    `signals.cards.query`), then scores the author for its own profile as a new
    evaluation that records the enrichment version used.
@@ -1015,7 +1016,7 @@ described only as D6 and in the concept.
 
 | Part | Layer |
 | --- | --- |
-| Entity card, freshness window, job key, price cap, `waiting_enrichment` state | Core |
+| Entity card, reuse rule (no refresh), job key, price cap, `waiting_enrichment` state | Core |
 | `RequestEnrichment`, `RunEnrichmentJob` | Application |
 | Enrichment capabilities (`linkedin.author.profile`, `reddit.user.about`) with bindings | Same capability + bindings model as collection (section 12); transport `apify-mcp` or `http` |
 | `signals.enrichment.request`, event "entity ready" | Hub MCP tool and event for consumers |
@@ -1023,3 +1024,26 @@ described only as D6 and in the concept.
 
 Article research for content stays inside the content consumer and is not
 enrichment (D6).
+
+## 19. Retention and refresh (owner decision)
+
+Decided by the owner, 2026-12-19. Design only; no data is deleted now.
+
+- **Signals live 14 days.** A card and everything that hangs on it (raw
+  original, scores, branch items, traces) is deleted automatically 14 days
+  after collection, by dropping whole day partitions (concept §3.3). The flow
+  is kept full by new collection, not by keeping old cards.
+- **No refresh of old cards.** The module never collects again to update an
+  existing card (new likes, comments, edits). A newer copy of the same item
+  that arrives in normal collection is a duplicate by its dedupe key and does
+  not extend the card's life.
+- **Enrichment is reused, not refreshed.** An entity card (section 18) is
+  fetched once and reused by every branch that needs it; there is no periodic
+  re-fetch. It lives while live cards still point to it and is deleted 14 days
+  after the last such card, under the same retention job.
+- **Consumers keep what they took.** A consumer that took a card keeps its own
+  snapshot as long as it needs (concept §3.3); warehouse deletion does not
+  break a branch.
+- **What survives deletion:** only the aggregated statistics of section 14
+  (counts, rates, costs per profile, source, binding and plan version), kept
+  4 months, with no card content.
