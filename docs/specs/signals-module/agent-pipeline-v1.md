@@ -1041,6 +1041,13 @@ enrichment (D6); the boundary is in 18.5.
   all cards and never refreshed automatically or on a schedule.
 - Every result is a shared entity card, reused by all branches, under the
   same budget, price cap and retention rules (sections 18–19).
+- **Decided by the owner, 2026-12-19:** the result of enriching any object
+  is saved in that object's shared card and reused, with no new request, by
+  other agents **of the same client (tenant)** that have the matching right.
+  The card is tenant-scoped: another tenant does not see it and gets its own
+  enrichment if it asks. Read access is a Hub grant on
+  `signals.entities.get` (and on the enrichment kind), checked per call;
+  a reuse is logged like any other read.
 
 ### 18.5 Examples: persons and topics
 
