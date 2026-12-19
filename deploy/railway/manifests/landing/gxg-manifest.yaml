@@ -1,4 +1,4 @@
-# Copy of GxG-landings-engine gxg-manifest.yaml (PR #41 head 866d548, JSON syntax is YAML 1.2) for the registry of the grants
+# Copy of GxG-landings-engine gxg-manifest.yaml (PR #41 head a5dae20, JSON syntax is YAML 1.2) for the registry of the grants
 # bundle (AS-26); schemas/ copied from the same commit. Re-copy byte for byte if the engine PR changes before it merges.
 {
   "connector": "landing",

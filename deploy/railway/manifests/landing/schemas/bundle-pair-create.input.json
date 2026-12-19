@@ -21,7 +21,7 @@
           "items": {
             "type": "object", "additionalProperties": false, "required": ["path", "sha256"],
             "properties": {
-              "path": { "type": "string", "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._/-]*$", "minLength": 1, "maxLength": 300 },
+              "path": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}/[a-z0-9][a-z0-9_-]{0,62}/[a-f0-9]{64}\\.png$", "maxLength": 300, "description": "<client>/<creative_id>/<sha256>.png, as returned by creative.image.render." },
               "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$", "maxLength": 64 }
             }
           }
