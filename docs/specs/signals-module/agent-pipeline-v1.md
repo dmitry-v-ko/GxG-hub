@@ -1,7 +1,8 @@
 # Signals module: agent-run pipeline on the VDS
 
 **Status:** architect's proposal for discussion with the owner, 2026-12-19.
-Not accepted, not implemented. No code, deployment, data or access change is
+Question 1 of section 10 is decided by the owner; questions 2–5 are open.
+Not accepted as a whole, not implemented. No code, deployment, data or access change is
 authorized by this document. Old collection (`signal-source-collection-v12`)
 stays paused.
 
@@ -285,8 +286,10 @@ personal data rule.
 
 ## 10. Owner questions
 
-1. **Who runs the pipeline first?** Recommended: Hermes, as one skill; any
-   other agent can take over through the same Hub grant.
+1. **Who runs the pipeline first?** **Decided by the owner, 2026-12-19:**
+   Hermes runs the pipeline first, with one skill, through Hub. Any other agent
+   can take over later through the same Hub grant. This decision authorizes no
+   build, deployment or collection start.
 2. **Does the agent pause and resume sources on its own inside the limits?**
    Recommended: yes; profile and budget changes still wait for the owner's
    "да".
