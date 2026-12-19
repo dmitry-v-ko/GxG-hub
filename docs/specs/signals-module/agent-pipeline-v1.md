@@ -925,8 +925,9 @@ content branch is saved as a **seed** for future material.
   adapter. Changing the store later changes only the adapter.
 - **Idempotent.** The key is the card id, so a repeated save of the same card
   overwrites nothing new and creates no duplicate.
-- **Survives retention.** The seed file is the consumer's own copy, so the
-  14-day deletion of the card does not touch it (section 19).
+- **Kept indefinitely (owner, 2026-12-19).** Seeds in S3 have no expiry
+  and no automatic deletion. The seed file is the consumer's own copy, so the
+  14-day deletion of the source signal does not touch it (section 19).
 - **Not in the first scenario:** writing a post from the seed, and assessing
   the author as a venue (the enrichment example of section 18 stays a
   design, not a first-version action).
