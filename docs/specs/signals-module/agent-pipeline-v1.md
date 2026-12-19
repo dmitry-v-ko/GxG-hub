@@ -997,7 +997,9 @@ profiles**, for two separate goals, each with its own criteria:
     automatically, with no CRM-agent check. The search's date is when the
     fact was observed (post date or enrichment fetch date); the CRM value's
     date is the time that field was last changed in Twenty (from its change
-    history; if not available, the record's last update time). Source tags
+    history; if not available, the record's last update time). If the
+    search's information has no date, the current Twenty value is kept on a
+    conflict (owner, 2026-12-19). Source tags
     are never replaced: earlier tags stay, new ones are added. The search's
     own evidence stays in the «Поиск сигналов: …» fields (latest selection,
     below).
