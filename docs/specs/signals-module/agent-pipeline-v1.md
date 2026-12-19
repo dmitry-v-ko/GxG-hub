@@ -889,16 +889,50 @@ the profile/projector/tenant-workflow workers "drop"; this section reverses
 that for the three workers above, because the owner's fishbone is exactly
 their model.
 
-### 16.3 Open questions for the owner
+### 16.5 Open questions for the owner
 
-1. Which actions are in scope first (for example: hand to Marketer, create a
-   CRM lead in Twenty, draft a reply, notify in Telegram)?
+1. ~~Which actions are in scope first?~~ Decided by the owner, 2026-12-19:
+   saving a content seed (16.6).
 2. ~~Does the module create action candidates itself?~~ Settled by the
    fishbone (16.2): the module puts passed cards into each consumer's
    branch; the consumer pulls and decides its own actions.
 3. Which actions may run without the owner's approval, if any?
 4. Is an outcome fed back into the search tuning of section 14 as a fourth
    metric (for example "taken into work")?
+
+### 16.6 First action: save a content seed (owner, 2026-12-19)
+
+The only action of the first version: an interesting card taken by the
+content branch is saved as a **seed** for future material.
+
+```text
+ card passes "content idea" profile ─► content branch pulls it
+   ─► content agent decides "worth a seed"
+   ─► SaveSeed: one file per seed in an S3 bucket
+        key  seeds/<tenant>/<yyyy-mm-dd>/<card id>.json
+        body card core (link, source, author, date, text), score and reason,
+             profile version, the agent's note why it is a seed, saved_at
+   ─► outcome "seeded" reported back (feeds reactions, section 14)
+```
+
+- **Storage is plain S3 with files.** No seed service or seed database is
+  built in this task. Any S3-compatible bucket; which bucket is chosen at
+  build time.
+- **Hexagonal.** `SeedStorePort` (`save(seed)`, `exists(card id)`) in the
+  content consumer, with one `s3-files` adapter. The old
+  `adapters/blob-artifact-store.ts` and `artifact-store-config.ts` of
+  `signal_v12` (S3 or local files, integrity check) are the base of that
+  adapter. Changing the store later changes only the adapter.
+- **Idempotent.** The key is the card id, so a repeated save of the same card
+  overwrites nothing new and creates no duplicate.
+- **Survives retention.** The seed file is the consumer's own copy, so the
+  14-day deletion of the card does not touch it (section 19).
+- **Not in the first scenario:** writing a post from the seed, and assessing
+  the author as a venue (the enrichment example of section 18 stays a
+  design, not a first-version action).
+- Saving a seed writes only to our own storage, changes nothing outside and
+  costs nothing per call, so it runs without a per-item approval; it is still
+  logged as an action outcome.
 
 ## 17. Earlier descriptions of signal search (found and used)
 
