@@ -33,3 +33,8 @@ rules:
     decision: auto_approve
     limits:
       max_per_hour: 30
+  - id: landing-publish-human
+    description: "Every landing publication is approved by a person (owner 2026-12-19); no auto_approve for this tool"
+    match:
+      tools: [landing.page.propose_publish]
+    decision: require_approval

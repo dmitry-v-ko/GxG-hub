@@ -113,7 +113,7 @@ def test_the_signals_agent_gets_only_its_two_tools_and_its_own_servers(monkeypat
     }
 
 
-def test_hermes_gets_telegram_read_and_propose_effects_kb_and_gmail_read_only(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_hermes_gets_telegram_effects_kb_gmail_read_only_and_reverse_bundles(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GXG_AGENT", "hermes")
     job = load_job()
     gateways = {
@@ -122,6 +122,9 @@ def test_hermes_gets_telegram_read_and_propose_effects_kb_and_gmail_read_only(mo
         "kb.documents.search": "kb", "kb.documents.get": "kb", "kb.context.get": "kb",
         "kb.document.propose_create": "kb", "kb.document.propose_update": "kb",  # card 50: KB writes via propose
         "search_threads": "gmail", "get_thread": "gmail", "get_message": "gmail", "list_labels": "gmail",
+        "landing.catalog.list": "landing", "landing.page.propose_publish": "landing",  # reVerse bundles (2026-12-19)
+        "bundle.pairs.list": "landing", "bundle.pair.create": "landing", "bundle.run.add": "landing",
+        "creative.image.render": "landing",
     }  # fmt: skip
     assert job.ALLOWED == set(gateways) and job.SUFFIX == "-hermes"  # type: ignore[attr-defined]
     assert "telegram.participants.collect" not in job.ALLOWED  # type: ignore[attr-defined]  # no collect, no pii
@@ -133,6 +136,13 @@ def test_hermes_gets_telegram_read_and_propose_effects_kb_and_gmail_read_only(mo
     prefixed = {f"tools.invoke.{gw}-t-pilot-{t.replace('.', '-').replace('_', '-')}" for t, gw in gateways.items()}
     original = {"tools.invoke." + t for t, gw in gateways.items() if gw != "gmail"}  # gmail: prefixed names only
     assert set(hermes["actions"]) == prefixed | original
+
+
+def test_the_landing_gateway_is_registered_only_with_its_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("GXG_LANDING_MCP", raising=False)
+    assert "landing-t-pilot" not in load_job().GATEWAYS  # type: ignore[attr-defined]  # off Railway: no default
+    monkeypatch.setenv("GXG_LANDING_MCP", "https://landing.example.test/mcp")
+    assert load_job().GATEWAYS["landing-t-pilot"] == "https://landing.example.test/mcp"  # type: ignore[attr-defined]
 
 
 def test_an_unknown_agent_name_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:

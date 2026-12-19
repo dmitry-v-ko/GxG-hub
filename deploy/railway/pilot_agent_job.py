@@ -48,6 +48,10 @@ GATEWAYS = {  # name -> upstream MCP url (Streamable HTTP)
     # (docs.apify.com/platform/integrations/mcp: no token only when `tools` has only these six tools).
     f"apify-{TENANT}": os.environ.get("GXG_APIFY_MCP", "https://mcp.apify.com?tools=" + ",".join(APIFY_TOOLS)),
 }
+# Landing engine (owner decision 2026-12-19): it runs on hermes-eu-01, not in this Railway project, so it has no default
+# address; the gateway is registered only once the deploy sets GXG_LANDING_MCP to its MCP URL.
+if os.environ.get("GXG_LANDING_MCP"):
+    GATEWAYS[f"landing-{TENANT}"] = os.environ["GXG_LANDING_MCP"]
 # Gmail: Google's Gmail MCP as gateway gmail-<tenant>, registered by the owner in the operator UI with an OAuth client of the owner
 # and scope gmail.readonly (2026-12-03). Not in GATEWAYS: setup neither creates nor refreshes it (a refresh needs the
 # user's Google token); it builds Hermes's server from the tools the gateway already has. See docs/runbooks/gmail-hermes.md.
@@ -80,6 +84,13 @@ AGENT_ALLOWED = {  # other agents of the tenant: their own tool sets (owner deci
         "kb.document.propose_create",
         "kb.document.propose_update",
         *GMAIL_READ,  # owner goal 2026-12-19: read and search mail, never send, change or delete
+        # reVerse bundles (owner 2026-12-19): proposals only; a person approves publication, pairs/runs/renders run at once
+        "landing.catalog.list",
+        "landing.page.propose_publish",
+        "bundle.pairs.list",
+        "bundle.pair.create",
+        "bundle.run.add",
+        "creative.image.render",
     },
 }
 if AGENT != "pilot" and AGENT not in AGENT_ALLOWED:  # fail closed: a typo must not get the pilot's tool set

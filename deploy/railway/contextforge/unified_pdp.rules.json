@@ -91,6 +91,12 @@
       "tools.invoke.kb-t-pilot-kb-context-get",
       "tools.invoke.kb-t-pilot-kb-document-propose-create",
       "tools.invoke.kb-t-pilot-kb-document-propose-update",
+      "tools.invoke.landing-t-pilot-landing-catalog-list",
+      "tools.invoke.landing-t-pilot-landing-page-propose-publish",
+      "tools.invoke.landing-t-pilot-bundle-pairs-list",
+      "tools.invoke.landing-t-pilot-bundle-pair-create",
+      "tools.invoke.landing-t-pilot-bundle-run-add",
+      "tools.invoke.landing-t-pilot-creative-image-render",
       "tools.invoke.telegram.chats.list",
       "tools.invoke.telegram.messages.search",
       "tools.invoke.telegram.thread.read",
@@ -102,6 +108,12 @@
       "tools.invoke.kb.context.get",
       "tools.invoke.kb.document.propose_create",
       "tools.invoke.kb.document.propose_update",
+      "tools.invoke.landing.catalog.list",
+      "tools.invoke.landing.page.propose_publish",
+      "tools.invoke.bundle.pairs.list",
+      "tools.invoke.bundle.pair.create",
+      "tools.invoke.bundle.run.add",
+      "tools.invoke.creative.image.render",
       "tools.invoke.gmail-t-pilot-search-threads",
       "tools.invoke.gmail-t-pilot-get-thread",
       "tools.invoke.gmail-t-pilot-get-message",
@@ -113,6 +125,6 @@
     "resource_ids": [
       "*"
     ],
-    "reason": "Hermes agent (owner decisions 2026-12-01/02, card 50): Telegram read and message proposal (approved by the owner), effect status and cancel, KB read and KB document proposals; the gateway-prefixed and the original tool names; Gmail read only (owner goal 2026-12-19): search_threads, get_thread, get_message, list_labels of gmail-t-pilot (prefixed names only: a later gateway with the same tool names stays closed) under the scope gmail.readonly, never drafts, labels, trash or filters"
+    "reason": "Hermes agent (owner decisions 2026-12-01/02, card 50): Telegram read and message proposal (approved by the owner), effect status and cancel, KB read and KB document proposals; the gateway-prefixed and the original tool names; Gmail read only (owner goal 2026-12-19): search_threads, get_thread, get_message, list_labels of gmail-t-pilot (prefixed names only: a later gateway with the same tool names stays closed) under the scope gmail.readonly, never drafts, labels, trash or filters; reVerse bundles (owner 2026-12-19): landing catalogue and publication proposal (a person approves every one), bundle pairs, runs and creative render of the client reverse"
   }
 ]

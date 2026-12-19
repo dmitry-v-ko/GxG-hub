@@ -1,0 +1,14 @@
+{
+  "type": "object", "additionalProperties": false,
+  "required": ["intent_id", "status", "landing_id", "planned_urls", "preview"],
+  "properties": {
+    "intent_id": { "type": "string", "maxLength": 256 },
+    "status": { "enum": ["pending_approval", "approved", "executing", "succeeded", "failed", "outcome_unknown", "reconciled_succeeded", "reconciled_failed", "rejected", "expired", "cancelled"] },
+    "landing_id": { "type": "string", "maxLength": 100 },
+    "revision_id": { "type": "string", "pattern": "^r-[a-p]{32}$", "maxLength": 34 },
+    "planned_utm_urls": { "type": "object", "minProperties": 1, "maxProperties": 4, "additionalProperties": { "type": "string", "pattern": "^https://", "maxLength": 2048 } },
+    "live_utm_urls": { "type": "object", "minProperties": 1, "maxProperties": 4, "additionalProperties": { "type": "string", "pattern": "^https://", "maxLength": 2048 } },
+    "planned_urls": { "type": "object", "minProperties": 1, "maxProperties": 4, "additionalProperties": { "type": "string", "pattern": "^https://", "maxLength": 2048 } },
+    "preview": { "type": "object", "required": ["schema_version", "title", "target", "fields"], "properties": { "schema_version": { "const": 1 }, "title": { "type": "string" }, "target": { "type": "object" }, "fields": { "type": "array", "maxItems": 5, "items": { "type": "object" } } } }
+  }
+}

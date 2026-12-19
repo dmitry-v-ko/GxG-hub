@@ -1,11 +1,13 @@
 """The pilot's approval policy (owner decisions 2026-12-02, 2026-12-19): Hermes sends to the owner's two own chats
 without a human, at most 30 per hour; the public group «Serbia IT Jobs» needs a human (Hermes reads mail since
-2026-12-19); the 31st proposal is rate_limited before any intent; everyone and everything else needs a human."""
+2026-12-19); the 31st proposal is rate_limited before any intent; everyone and everything else needs a human.
+reVerse bundles (owner 2026-12-19): every landing publication needs a person; pairs, runs and renders do not."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 import yaml
 
 from gxg_approval import policy, quotas
@@ -52,3 +54,20 @@ def test_the_31st_proposal_of_an_hour_is_rate_limited_before_any_intent() -> Non
     assert quotas.exceeded(DOC["quotas"], quotas.Counts(29, 600.0, 0, 0)) is None
     hit = quotas.exceeded(DOC["quotas"], quotas.Counts(30, 600.0, 0, 0))
     assert hit is not None and hit[0] == "propose_per_requester_per_hour" and hit[1] >= 1
+
+
+REVERSE = "landing:landing-pilot/client/reverse"
+
+
+def test_every_landing_publication_needs_a_human_even_with_an_auto_rule() -> None:
+    req = policy.Request("landing.page.propose_publish", "external_effect", REVERSE, HERMES)
+    assert policy.evaluate(DOC, {}, req, lambda _rule: (0, 0)).mode == "human"
+    auto = {"id": "x-auto", "match": {"tools": [req.tool]}, "decision": "auto_approve"}
+    widened = {**DOC, "rules": [*DOC["rules"], auto]}
+    assert policy.evaluate(widened, {}, req, lambda _rule: (0, 0)).mode == "human"  # require_approval wins (AP-01)
+
+
+@pytest.mark.parametrize("tool", ["bundle.pair.create", "bundle.run.add", "creative.image.render"])
+def test_hermes_bundle_writes_run_without_a_human(tool: str) -> None:
+    req = policy.Request(tool, "write_reversible", REVERSE, HERMES)
+    assert policy.evaluate(DOC, {}, req, lambda _rule: (0, 0)).mode == "not_required"
