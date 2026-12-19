@@ -1,7 +1,7 @@
 # Signals module: agent-run pipeline on the VDS
 
 **Status:** architect's proposal for discussion with the owner, 2026-12-19.
-Question 1 of section 10 is narrowed by the owner to Claude or Codex; questions 1–5 are open.
+Section 10: question 2 is decided by the owner; question 1 is narrowed to Claude or Codex; questions 1, 3–5 are open.
 Not accepted as a whole, not implemented. No code, deployment, data or access change is
 authorized by this document. Old collection (`signal-source-collection-v12`)
 stays paused.
@@ -299,8 +299,10 @@ personal data rule.
      code limits of section 6 keep the pipeline safe in between.
    This authorizes no build, deployment or collection start.
 2. **Does the agent pause and resume sources on its own inside the limits?**
-   Recommended: yes; profile and budget changes still wait for the owner's
-   "да".
+   **Decided by the owner, 2026-12-19:** yes, the agent pauses and resumes
+   collection on its own within the limits of section 6. Profile and budget
+   changes need the owner's prior consent. This is an architecture decision
+   only: current collection stays paused, nothing is built or started.
 3. **Mastra in the first version?** Recommended: no; return it only if
    scoring grows into a multi-step workflow.
 4. **First two sources?** Recommended: Google search through Apify and one
