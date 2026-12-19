@@ -81,6 +81,11 @@ admin panel.
 
 ## 3. One contract for every source
 
+> Refined by sections 12–13: the source contract below is split into a
+> capability (public input, card output), bindings (data: provider target,
+> mappings, limits, price) and the `CollectionTransport` port with the
+> `apify-mcp` and `http` adapters. Sections 12–13 win where they differ.
+
 A source is one folder with a manifest and two functions. The core knows only
 this contract.
 
