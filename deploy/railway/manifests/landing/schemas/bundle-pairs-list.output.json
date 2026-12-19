@@ -23,6 +23,8 @@
             "required": ["period_from", "period_to", "landing_views", "cta_clicks", "leads_saved", "source"],
             "properties": {
               "period_from": { "type": "string" }, "period_to": { "type": "string" }, "run_id": { "type": "string" },
+              "hypothesis": { "type": "string", "description": "Hypothesis key of the pair, stored with the numbers." },
+              "landing_version": { "type": "string", "description": "Landing version of the pair; every by_version entry carries it too." },
               "landing_views": { "type": "integer" }, "cta_clicks": { "type": "integer" }, "leads_saved": { "type": "integer" },
               "by_version": { "type": "array" }, "by_version_truncated": { "type": "boolean" }, "source": { "type": "string" }, "read_at": { "type": "string" },
               "recorded_at": { "type": "string" }, "recorded_by": { "type": "string" }
