@@ -990,11 +990,17 @@ profiles**, for two separate goals, each with its own criteria:
     are; «Поиск сигналов» and the label are added once if missing. Example:
     a contact with «Добавлен вручную» gets «Поиск сигналов» as well, so both
     ways of discovery are visible.
-  - **Field rule for existing contacts (architect's addition).** The search
-    fills only empty standard fields (role, company, links) and never
-    overwrites a value someone entered; its own data goes into dedicated
-    fields named «Поиск сигналов: …» (latest selection, below). This keeps
-    manual data safe.
+  - **Conflicting values (owner, 2026-12-19; replaces the architect's
+    "fill only empty fields" rule).** When the search has a different value
+    for a standard field (role, company, links and others), the value with
+    the later **date of the information** wins and replaces the old one
+    automatically, with no CRM-agent check. The search's date is when the
+    fact was observed (post date or enrichment fetch date); the CRM value's
+    date is the time that field was last changed in Twenty (from its change
+    history; if not available, the record's last update time). Source tags
+    are never replaced: earlier tags stay, new ones are added. The search's
+    own evidence stays in the «Поиск сигналов: …» fields (latest selection,
+    below).
   - **Audit after the signal is gone.** The source signal is deleted after 14
     days (section 19), so the CRM record is self-contained. Since there is no
     history entry per finding, the record keeps the **latest selection** in
