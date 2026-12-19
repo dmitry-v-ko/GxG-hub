@@ -82,8 +82,9 @@ grants:
       - kb:kb-pilot/collection/growth_hack
     expires_at: "2027-12-01T00:00:00Z"
     reason: "Pilot M13: KB read for the pilot agent (owner decision 2026-11-25) and Hermes (2026-12-02)"
-  # KB writes (card 50, owner decision 2026-12-11, option B): Hermes proposes new and changed documents in the
-  # collections it reads; write_reversible, so Approval decides not_required (no human). No publish, no delete.
+  # KB writes (card 50, owner decision 2026-12-11, option B): Hermes proposes new and changed documents in the six
+  # active collections its kb-add skill creates; write_reversible, so Approval decides not_required (no human).
+  # No publish, no delete (the writer role refuses both).
   - id: kb-hermes-propose
     subjects: [agent:t-pilot:hermes]
     actions: [propose]
@@ -92,5 +93,7 @@ grants:
       - kb:kb-pilot/collection/blueprint
       - kb:kb-pilot/collection/insight
       - kb:kb-pilot/collection/growth_hack
+      - kb:kb-pilot/collection/experiment
+      - kb:kb-pilot/collection/content_seed
     expires_at: "2027-12-01T00:00:00Z"
     reason: "Hermes: email ingest, kb-add and curator writes through the KB module (card 50)"
