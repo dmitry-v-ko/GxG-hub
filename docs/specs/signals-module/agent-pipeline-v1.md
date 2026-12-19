@@ -1049,6 +1049,13 @@ enrichment (D6); the boundary is in 18.5.
   `signals.entities.get` (and on the enrichment kind), checked per call;
   a reuse is logged like any other read.
 
+- **Decided by the owner, 2026-12-19:** agents order paid enrichment on
+  their own, without approval of each call, inside the approved enrichment
+  budget. The module reserves each call's price cap in the ledger before the
+  trip and refuses a call that does not fit; going over the limit is
+  impossible by code, not by instruction. Changing the budget or the per-call
+  cap needs the owner's consent (section 10, question 2).
+
 ### 18.5 Examples: persons and topics
 
 An agent may also order enrichment of a **topic** it found, on request, the
