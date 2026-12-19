@@ -113,20 +113,23 @@ def test_the_signals_agent_gets_only_its_two_tools_and_its_own_servers(monkeypat
     }
 
 
-def test_the_hermes_agent_gets_telegram_read_and_propose_effects_and_kb_only(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_hermes_gets_telegram_read_and_propose_effects_kb_and_gmail_read_only(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GXG_AGENT", "hermes")
     job = load_job()
     gateways = {
         "telegram.chats.list": "telegram", "telegram.messages.search": "telegram", "telegram.thread.read": "telegram",
         "telegram.message.propose": "telegram", "effects.status": "approval", "effects.cancel": "approval",
         "kb.documents.search": "kb", "kb.documents.get": "kb", "kb.context.get": "kb",
+        "search_threads": "gmail", "get_thread": "gmail", "get_message": "gmail", "list_labels": "gmail",
     }  # fmt: skip
     assert job.ALLOWED == set(gateways) and job.SUFFIX == "-hermes"  # type: ignore[attr-defined]
     assert "telegram.participants.collect" not in job.ALLOWED  # type: ignore[attr-defined]  # no collect, no pii
+    gmail_writes = {"create_draft", "update_draft", "trash_message", "trash_thread", "label_message", "create_filter"}
+    assert not gmail_writes & job.ALLOWED  # type: ignore[attr-defined]  # Google's server has no send; no write either
     rules = json.loads((JOB.parent / "contextforge/unified_pdp.rules.json").read_text("utf-8"))
     hermes = next(r for r in rules if r["id"] == "t-pilot.hermes")
     assert hermes["conditions"] == {"subject.email": job.EMAIL}  # type: ignore[attr-defined]
-    prefixed = {f"tools.invoke.{gw}-t-pilot-{t.replace('.', '-')}" for t, gw in gateways.items()}
+    prefixed = {f"tools.invoke.{gw}-t-pilot-{t.replace('.', '-').replace('_', '-')}" for t, gw in gateways.items()}
     assert set(hermes["actions"]) == prefixed | {"tools.invoke." + t for t in gateways}
 
 
@@ -134,3 +137,12 @@ def test_an_unknown_agent_name_fails_closed(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setenv("GXG_AGENT", "signal")  # a typo must not get the pilot's tool set
     with pytest.raises(SystemExit, match="unknown agent"):
         load_job()
+
+
+def test_the_gmail_gateway_is_external_and_only_hermes_may_call_gmail_tools() -> None:
+    plugins = (JOB.parent / "contextforge/plugins.yaml").read_text("utf-8")
+    assert "'a047ef4f7c2f4fd3b64f76480e7d9270'" in plugins.split("external:")[1].splitlines()[0]
+    rules = json.loads((JOB.parent / "contextforge/unified_pdp.rules.json").read_text("utf-8"))
+    reads = {"search_threads", "get_thread", "get_message", "list_labels"}
+    gmail = {r["id"] for r in rules for a in r["actions"] if "gmail" in a or a.split(".")[-1] in reads}
+    assert gmail == {"t-pilot.hermes"}

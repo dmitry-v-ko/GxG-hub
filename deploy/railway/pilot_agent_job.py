@@ -48,6 +48,10 @@ GATEWAYS = {  # name -> upstream MCP url (Streamable HTTP)
     # (docs.apify.com/platform/integrations/mcp: no token only when `tools` has only these six tools).
     f"apify-{TENANT}": os.environ.get("GXG_APIFY_MCP", "https://mcp.apify.com?tools=" + ",".join(APIFY_TOOLS)),
 }
+# Gmail: Google's Gmail MCP as gateway gmail-<tenant>, registered by the owner in the operator UI with an OAuth client of the owner
+# and scope gmail.readonly (2026-12-03). Not in GATEWAYS: setup neither creates nor refreshes it (a refresh needs the
+# user's Google token); it builds Hermes's server from the tools the gateway already has. See docs/runbooks/gmail-hermes.md.
+GMAIL_READ = ("search_threads", "get_thread", "get_message", "list_labels")  # never drafts, labels, trash, filters
 SKIP = {g for g in os.environ.get("GXG_SKIP_GATEWAYS", "").split(",") if g}  # not deployed yet (e.g. kb-t-pilot)
 PILOT_ALLOWED = {  # the tools the pilot agent may see and call (originalName); everything else stays unlisted and denied
     "telegram.messages.search",
@@ -73,6 +77,7 @@ AGENT_ALLOWED = {  # other agents of the tenant: their own tool sets (owner deci
         "kb.documents.search",
         "kb.documents.get",
         "kb.context.get",
+        *GMAIL_READ,  # owner goal 2026-12-19: read and search mail, never send, change or delete
     },
 }
 if AGENT != "pilot" and AGENT not in AGENT_ALLOWED:  # fail closed: a typo must not get the pilot's tool set
