@@ -105,3 +105,17 @@ def test_creative_rights_belong_to_the_marketer_only_on_reverse() -> None:
     assert {"id": "creative-pilot", "domain": "creative"}.items() <= next(
         c for c in GRANTS["connections"] if c["id"] == "creative-pilot"
     ).items()
+
+
+def test_the_creatives_engine_reads_only_the_reverse_profile_space() -> None:
+    engine = "agent:t-pilot:creative-engine"
+    assert {"id": engine} in GRANTS["principals"]["agents"]
+    mine = [g for g in GRANTS["grants"] if engine in g["subjects"]]
+    assert [(g["id"], g["subjects"], g["actions"], g["resources"]) for g in mine] == [
+        ("files-creative-engine-read", [engine], ["read"], ["files:files-pilot/space/profile-reverse"])
+    ]  # read only, one space, no mask: a neighbouring client's profile space is not covered
+    files = [g for g in GRANTS["grants"] if any(r.startswith("files:") for r in g["resources"])]
+    assert files == mine
+    assert {"id": "files-pilot", "domain": "files"}.items() <= next(
+        c for c in GRANTS["connections"] if c["id"] == "files-pilot"
+    ).items()

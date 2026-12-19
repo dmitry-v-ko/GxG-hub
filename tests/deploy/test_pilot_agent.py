@@ -8,6 +8,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+import yaml
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
@@ -246,3 +247,23 @@ def test_creative_image_render_is_served_by_the_creatives_engine_only() -> None:
     assert creative["tools"][0]["executes_via"] == "creative.image.execute"
     assert "creative.image.render" not in [t["name"] for t in landing["tools"]]
     assert not (manifests / "landing/schemas/creative-image-render.input.json").exists()
+
+
+def test_the_creatives_engine_reads_files_only_and_has_its_own_vault_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GXG_AGENT", "creative-engine")
+    job = load_job()
+    reads = {"files.objects.list", "files.objects.search", "files.objects.get"}
+    assert job.ALLOWED == reads and job.SUFFIX == "-creative-engine"  # type: ignore[attr-defined]
+    assert job.EMAIL == "creative-engine@t-pilot.agents.gxg.example.com"  # type: ignore[attr-defined]
+    rules = json.loads((JOB.parent / "contextforge/unified_pdp.rules.json").read_text("utf-8"))
+    engine = next(r for r in rules if r["id"] == "t-pilot.creative-engine")
+    assert engine["conditions"] == {"subject.email": job.EMAIL}  # type: ignore[attr-defined]
+    assert set(engine["actions"]) == {f"tools.invoke.files-t-pilot-{t.replace('.', '-')}" for t in reads}
+    assert not [r["id"] for r in rules if r["id"] != engine["id"] and any("files-" in a for a in r["actions"])]
+    spec = importlib.util.spec_from_file_location("pilot_agent_ce", JOB.parents[2] / "scripts/deploy/pilot_agent.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.PREFIX == "CREATIVE_ENGINE"  # a valid variable name: CREATIVE_ENGINE_AGENT_TOKEN in the vault
+    vault = yaml.safe_load((JOB.parent / "services.yaml").read_text("utf-8"))["services"]["pilot-agent"]
+    assert "CREATIVE_ENGINE_AGENT_TOKEN" in vault["secrets"] and "CREATIVE_ENGINE_AGENT_IDS" in vault["owner_env"]

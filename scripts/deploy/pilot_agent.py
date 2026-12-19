@@ -31,7 +31,7 @@ from scripts.deploy import railway_deploy as rd
 
 VAULT = "pilot-agent"
 AGENT = os.environ.get("GXG_AGENT", "pilot")  # agent:t-pilot:<AGENT>; its token and ids are <AGENT>_AGENT_* in VAULT
-PREFIX = AGENT.upper()
+PREFIX = AGENT.upper().replace("-", "_")  # creative-engine -> CREATIVE_ENGINE_AGENT_*
 # The landing engine's MCP URL (it runs off Railway) and a reference to its gateway bearer in the vault: never read here.
 LANDING_VARS = (
     {

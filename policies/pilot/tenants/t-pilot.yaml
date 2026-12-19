@@ -16,6 +16,9 @@ connections:
   - id: creative-pilot
     domain: creative
     credential_ref: secret://t-pilot/creative/pilot  # creatives bucket credentials live in the creatives engine only
+  - id: files-pilot
+    domain: files
+    credential_ref: secret://t-pilot/files/pilot  # gxg-files (docs/specs/file-storage-v1.md): one space per client profile
 
 principals:
   agents:
@@ -23,6 +26,7 @@ principals:
     - id: agent:t-pilot:signals  # Signals (gxg_agents_v2): participants collection, owner decision 2026-11-29
     - id: agent:t-pilot:hermes  # Hermes (VDS hermes-eu-01): Telegram read + propose, KB read (owner 2026-12-01/02) + KB propose (card 50, 2026-12-11)
     - id: agent:t-pilot:marketer  # Hermes' working profile `marketer`: reVerse bundles only (owner 2026-12-19)
+    - id: agent:t-pilot:creative-engine  # the creatives engine itself: reads the reverse profile (logo, fonts), nothing else
 
   humans:
     - id: oidc:https://accounts.google.com:115004991056982692610
@@ -141,3 +145,13 @@ grants:
       - creative:creative-pilot/client/reverse
     expires_at: "2027-12-01T00:00:00Z"
     reason: "Marketer: propose reverse creative renders (no person)"
+  # The creatives engine reads the client profile (logo, heading font) before it builds a render intent, under its own
+  # principal, never the marketer's. Rights in gxg-files are per space (GR-03), so each client profile is its own space
+  # and this grant names the reverse one only: a neighbouring client's profile is not_found to the engine.
+  - id: files-creative-engine-read
+    subjects: [agent:t-pilot:creative-engine]
+    actions: [read]
+    resources:
+      - files:files-pilot/space/profile-reverse
+    expires_at: "2027-12-01T00:00:00Z"
+    reason: "Creatives engine: the reverse client profile for renders"

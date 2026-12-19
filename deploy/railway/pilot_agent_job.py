@@ -115,6 +115,9 @@ AGENT_ALLOWED = {  # other agents of the tenant: their own tool sets (owner deci
         "creative.image.render",
         "effects.status",
     },
+    # The creatives engine itself (agent:t-pilot:creative-engine): reads its client profile from gxg-files, read tools
+    # only; the grant files-creative-engine-read limits it to the space profile-reverse. No upload, share or propose.
+    "creative-engine": {"files.objects.list", "files.objects.search", "files.objects.get"},
 }
 if AGENT != "pilot" and AGENT not in AGENT_ALLOWED:  # fail closed: a typo must not get the pilot's tool set
     raise SystemExit(f"unknown agent {AGENT!r}: add its tool set to AGENT_ALLOWED")
