@@ -650,6 +650,10 @@ loosening the judge.
 
 ### 14.2 Metrics
 
+**Decided by the owner, 2026-12-19:** the three tuning metrics are pass
+rate, useful unique cards and cost per useful card. Volume is kept only as a
+supporting number.
+
 Computed by the core from the `scores` and runs records, keyed by profile
 version, scorer version, capability, binding and plan version (a change of
 profile or scorer version starts fresh numbers):
