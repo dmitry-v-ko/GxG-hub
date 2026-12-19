@@ -1,7 +1,7 @@
 # Signals module: agent-run pipeline on the VDS
 
 **Status:** architect's proposal for discussion with the owner, 2026-12-19.
-Section 10: question 2 is decided by the owner; question 1 is narrowed to Claude or Codex; questions 1, 3–5 are open.
+Section 10: questions 2 and 4 are decided by the owner; question 1 is narrowed to Claude or Codex; questions 1, 3 and 5 are open.
 Not accepted as a whole, not implemented. No code, deployment, data or access change is
 authorized by this document. Old collection (`signal-source-collection-v12`)
 stays paused.
@@ -115,7 +115,9 @@ export interface SourceAdapter {
 
 ### Example: adding a new source
 
-Goal: add the vc.ru RSS feed as an own parser.
+Goal: add the vc.ru RSS feed as an own parser. (Illustration of the contract
+only; the first version's sources are Reddit and LinkedIn, section 12. In
+section 12 terms a folder like this is one binding of a capability.)
 
 1. Create `sources/vcru-rss/manifest.json`:
    `{ "id": "vcru.rss", "kind": "parser", "inputSchema": {"query": "string"},
@@ -230,7 +232,7 @@ them, the agent runs the flow, all on the VDS.
 | In | Out (later) |
 | --- | --- |
 | One container `signals` on the VDS, schema `signals` in the VDS Postgres, capped at 2 GB / 2 cores | Embedding pre-filter |
-| Two sources: Google search through the generic Apify adapter, one own parser (RSS) | LinkedIn, Reddit, YouTube, Telegram sources (each is a manifest or a folder) |
+| Two capabilities (owner, question 4): Reddit search and LinkedIn search, through Apify MCP in Hub, with capability + bindings (section 12) | Google, YouTube, Telegram; non-Apify bindings (the contract is ready for them, none is built now) |
 | Queue on Postgres (`SKIP LOCKED`), 2 fetch and 2 score workers | Enrichment |
 | Scoring by one LLM call against plain-text profiles | Profile auto-refinement from reactions |
 | Six tools from section 5, registered in Hub | Status page |
@@ -308,8 +310,13 @@ personal data rule.
    Recommended: the filter and refinement rules live in the core either way;
    the first `ScoringPort` adapter calls OpenRouter directly, and a Mastra
    adapter is added later if Studio traces or evals are wanted.
-4. **First two sources?** Recommended: Google search through Apify and one
-   RSS parser; the owner may name others.
+4. **First two sources?** **Decided by the owner, 2026-12-19:** Google +
+   RSS is rejected; Reddit search and LinkedIn search are mandatory in the
+   first version. Apify through its official MCP in Hub is the main provider;
+   the module stays independent of Apify through capability + bindings, so
+   another Apify actor, a third-party service or an own parser can serve the
+   same capability with no change to the core or the agent. No extra parsers
+   are built now. Details and reuse in section 12.
 5. **Start the new store empty** (concept Q-S2)? Recommended: yes; the old
    `signal_v12` tables are frozen, not deleted.
 
@@ -369,3 +376,163 @@ second record.
    enrichment before scoring). Then `mastra-scoring.ts` becomes the adapter,
    Mastra input and output processors only call the core rules, and nothing
    else in the module changes.
+
+## 12. Reddit and LinkedIn: Apify MCP, capability + bindings
+
+Owner requirements (2026-12-19): Reddit and LinkedIn search in the first
+version; the official Apify MCP through Hub as the main provider, used as far
+as it goes; independence from Apify; one agent command per source with several
+interchangeable connections behind it; reuse the old code as much as possible.
+Assessment only: nothing is connected, no paid run is made.
+
+Old code checked: `gxg_agents_v2` main `0553768` (2026-12-19), the Capability
+Hub (`mastra/src/mastra/platform/capability-hub`), `signal_v12`
+(`mastra/src/mastra/domains/signal-intelligence`) and the Apify connector spec
+`docs/specs/platform/capability-hub/connectors/apify.md` v2.2. Apify MCP facts
+are from the Apify docs (`sources/platform/agents/mcp.md`).
+
+### 12.1 What the official Apify MCP gives
+
+| Need | Apify MCP tool | Enough alone? |
+| --- | --- | --- |
+| Find an actor for a source | `search-actors` | Yes, for onboarding |
+| Read its input and output schema and pricing | `fetch-actor-details` | Yes, for onboarding |
+| Start a run with hard caps | `call-actor` with `callOptions` `maxItems`, `maxTotalChargeUsd`, `timeout`, `memory`; returns run status and storage ids, waits at most 45 s | Caps per run only; `maxTotalChargeUsd` binds pay-per-event actors, `maxItems` the others |
+| Watch and stop a run | `get-actor-run`, `get-actor-run-log`, `abort-actor-run` | Yes |
+| Read results | `get-dataset-items` (paged), `get-dataset-schema` | Yes, but in each actor's own format |
+| Limit which tools a client sees | server URL `?tools=` (categories or named actors; a named actor becomes its own tool `user--actor-name`) | Coarse; `call-actor` can start any actor |
+
+What MCP alone does **not** give, measured against the requirements:
+
+- **Transparent swap.** If the agent calls Apify MCP directly, it picks the
+  actor and reads its raw fields; a new actor changes the agent's call and
+  its parsing. A preloaded actor tool is named after the actor, so a swap
+  renames the tool.
+- **One format.** Every actor returns its own fields (section 12.3).
+- **Rights.** One Apify token runs any actor in the store; `call-actor` has no
+  allow-list.
+- **Budget across runs.** Caps are per run; there is no monthly or
+  per-tenant ledger.
+- **Non-Apify providers.** Out of its scope by definition.
+
+So Apify MCP is the right **transport and discovery** layer, and a thin
+capability layer in the signals module gives swap, format, rights and budget.
+
+### 12.2 How it fits together
+
+```text
+ pipeline agent (Claude or Codex)
+   │ signals.collection.order("linkedin.posts.search", {query, period, limit})   ← the only command
+   ▼
+ Hub ──► signals module
+           capability linkedin.posts.search  (public input + card output, versioned)
+             ├─ binding L1  apify-mcp  actor yMNWUCINasvKFmMED  priority 1   ┐ route choice:
+             ├─ binding L2  apify-mcp  another LinkedIn actor   priority 2   │ policy, health,
+             └─ binding L3  http       non-Apify provider       priority 3   ┘ preference, priority
+                   │ apify-mcp bindings call, through Hub:
+                   ▼
+ Hub virtual server "apify-signals" (Apify MCP gateway): call-actor, get-actor-run,
+   abort-actor-run, get-dataset-items — granted to the signals module principal only
+ Hub virtual server "apify-discovery": search-actors, fetch-actor-details —
+   granted to the pipeline agent, read-only, never starts a run
+```
+
+- **Agent side.** The agent knows capabilities, never actors, providers or
+  tokens. It can use `apify-discovery` to *propose* a new binding; publishing
+  it and any paid probe need the owner's "да" (question 2).
+- **Module side.** A binding pins the provider, actor id and build, the input
+  mapping, the output mapping to the card, the per-run caps and its price.
+  The module refuses an actor id that is not pinned in a published binding,
+  so the wide `call-actor` is narrowed in code; Hub grants only the four run
+  tools, as it already does for Gmail (virtual server with exactly the
+  allowed tools).
+- **Binding kinds.** `apify-mcp` (main), `http` (a third-party scraping API or
+  an own parser behind one small HTTP contract: `POST /search` with the
+  capability's public input, answers pages of records). Both kinds feed the
+  same declarative output mapping into the same card. Only `apify-mcp` is
+  built in the first version.
+- **Budget and limits.** Every run reserves its cost upper bound in the
+  module's ledger (section 6) before `call-actor`, then passes the same
+  bound as `maxTotalChargeUsd` and `maxItems`. The account-level Apify spend
+  limit is a third, outer guard.
+
+### 12.3 Example: LinkedIn through Apify MCP and through another provider
+
+The agent always sends the same command:
+
+```text
+signals.collection.order(capability="linkedin.posts.search",
+                         input={query: "long B2B sales cycle", period: "week", limit: 50})
+```
+
+Three bindings serve it. Field names of L1 are from the recorded contract
+`linkedin-post-search.contract.json`; L2 and L3 are illustrations, their
+real fields come from the onboarding probe.
+
+| | L1: Apify MCP, actor `yMNWUCINasvKFmMED` | L2: Apify MCP, another actor | L3: non-Apify provider (`http`) |
+| --- | --- | --- | --- |
+| Input mapping | `query → searchQuery`, `period → datePosted` (`week → last-week`), `limit → callOptions.maxItems` | `query → keywords[0]`, `period → postedLimit`, `limit → maxPosts` | `query → q`, `period → since`, `limit → size` |
+| Output mapping to the card | `postUrl → link`, `postId → native id`, `authorName → author`, `publishedAt → date`, `description → text` | `url → link`, `urn → native id`, `author.name → author`, `postedAt → date`, `content → text` | `permalink → link`, `id → native id`, `author → author`, `created → date`, `body → text` |
+| Card | `source=linkedin`, same hard core, provider fields in `payload` | same | same |
+
+Swap scenarios, none changes the agent's command or the core:
+
+1. **L1 fails** (breaker of section 6 marks it unhealthy): the route choice
+   takes L2 on the next run. The agent sees the same capability, slower or
+   costlier if L2 is, in `signals.pipeline.status`.
+2. **The owner prefers L3** for one tenant: a tenant preference puts L3 first;
+   other tenants stay on L1.
+3. **Same post from two bindings:** the dedupe key is `linkedin` + native post
+   id, so it is one card.
+
+Reddit is the same pattern: capability `reddit.posts.search`, binding R1 is
+the recorded Apify actor `TjBf9oHTaIDOjCaxh` (`reddit-search.contract.json`:
+`id`, `title`, `author`, `subreddit`, `createdAt`, `permalink`, `bodyText`,
+...), R2 another Reddit actor or a non-Apify source behind `http`, with its
+own mappings.
+
+Adding a binding (for example R2): the agent finds the actor through
+`apify-discovery` and proposes it; the module reads its schemas, proposes the
+input and output mapping from a sample, the owner approves one small paid
+probe, the probe proves the mapping, the owner approves publication. A
+non-Apify provider is the same steps with an `http` binding. No deployment is
+needed when the mapping is declarative.
+
+### 12.4 Reuse and what has to be written
+
+Reuse (all on `gxg_agents_v2` main, with tests):
+
+| What | Where | Tests |
+| --- | --- | --- |
+| Route choice between bindings: policy, grant, health, tenant preference, priority, `route_unhealthy` | `platform/capability-hub/admit-capability.ts` | 33 |
+| Declarative input and output mapping: validate, apply, preview, sample → card; input field classification; mapping proposal from a sample | `platform/capability-hub/connectors/apify-onboarding.ts` | 44 |
+| Paid probe bound to a confirmed fingerprint | `platform/capability-hub/connectors/apify-draft-test.ts` | 18 |
+| Actor metadata and schema client | `platform/capability-hub/providers/apify/apify-onboarding-client.ts` | yes |
+| Recorded Reddit and LinkedIn actor contracts, Reddit recovery sample, LinkedIn/Reddit/X/YouTube input schemas | `providers/apify/*.contract.json`, `connectors/fixtures/*.json` | data |
+| Published binding → running driver with pinned actor and build | `domains/signal-intelligence/composition.ts` (`createDynamicApifySourceDriver`) | 13 |
+| Connector registration with pricing and actor policy | `domains/signal-intelligence/catalog/connectors.ts` | yes |
+| Paid-run admission and safe resume after a crash | `core/source.ts` (`admitPaidRun`), `adapters/paid-provider-driver.ts` | yes |
+| Hub MCP client with retry handling | `adapters/gxg-hub/client.ts` | yes |
+| Binding model and run lifecycle rules | `docs/specs/platform/capability-hub/connectors/apify.md` v2.2 | — |
+
+Has to be written:
+
+1. **Port, not invent:** move the pieces above out of the Mastra monolith into
+   the module, onto the VDS `signals` schema (capabilities, bindings, binding
+   versions, health) instead of the Supabase tables.
+2. **`apify-mcp` transport:** the same five operations as the REST driver
+   (start, status, dataset page, cancel, usage) over the Hub Apify gateway,
+   with the start journal so a lost `call-actor` answer is found again by
+   `get-actor-run-list` and never started twice.
+3. **Health from the breaker:** the section 6 breaker writes binding health,
+   which the reused route choice already reads.
+4. **Two published capabilities** (`reddit.posts.search`,
+   `linkedin.posts.search`) with one Apify binding each, re-verified against
+   today's actors; their probes are paid and wait for the owner's "да".
+5. **Tools instead of the old admin UI:** `signals.bindings.propose / test /
+   publish` for the agent and the owner, replacing the Binding editor screen.
+6. **Hub config:** the two Apify virtual servers and grants.
+
+Not written now: `http` bindings, own parsers, more Apify actors. The `http`
+binding kind is specified above so they can be added later without touching
+the core or the agent.
