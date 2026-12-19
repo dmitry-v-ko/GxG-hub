@@ -1,7 +1,7 @@
 # Signals module: agent-run pipeline on the VDS
 
 **Status:** architect's proposal for discussion with the owner, 2026-12-19.
-Question 1 of section 10 is decided by the owner; questions 2–5 are open.
+Question 1 of section 10 is narrowed by the owner to Claude or Codex; questions 1–5 are open.
 Not accepted as a whole, not implemented. No code, deployment, data or access change is
 authorized by this document. Old collection (`signal-source-collection-v12`)
 stays paused.
@@ -31,7 +31,7 @@ folder, not a core change. Work moves through queues in that same database.
 and never lets the system overload, even with no agent at all. **The agent
 decides** inside those limits: which source runs, how fast, when to pause and
 when to resume. The agent reaches the pipeline only through `signals.*` MCP
-tools published through Hub, so any agent with the grant (Hermes today,
+tools published through Hub, so any agent with the grant (Claude or Codex first,
 another one tomorrow) can run it. The owner talks to the agent; there is no
 admin panel.
 
@@ -43,7 +43,7 @@ admin panel.
             ▼
    ┌────────────────────┐   signals.* MCP tools    ┌───────────────── GxG Hub (VDS) ─────────────────┐
    │ pipeline agent      │ ───────────────────────► │ access, grants, approvals, audit, routing       │
-   │ (Hermes; replaceable)│ ◄─────────────────────── └───────────────┬───────────────────▲─────────────┘
+   │ (Claude; replaceable)│ ◄─────────────────────── └───────────────┬───────────────────▲─────────────┘
    └────────────────────┘                                          │                   │ signals.cards.*
                                                                     ▼                   │
    ┌────────────────────────── signals service (VDS, own container) ─────────────────────┴───────┐
@@ -235,7 +235,7 @@ them, the agent runs the flow, all on the VDS.
 | Scoring by one LLM call against plain-text profiles | Profile auto-refinement from reactions |
 | Six tools from section 5, registered in Hub | Status page |
 | Hard limits from section 6 in code, with tests for each | Per-tenant scoring budget split |
-| Hermes as the pipeline agent: one skill, runs every 15 min and on events | A second agent |
+| Claude as the pipeline agent (question 1): one skill, runs every 15 min and on events | A second agent |
 | Marketer reads `signals.cards.query` for its profile | Other workers |
 | One tenant (GXG) | Reverse, Epstein |
 
@@ -286,10 +286,18 @@ personal data rule.
 
 ## 10. Owner questions
 
-1. **Who runs the pipeline first?** **Decided by the owner, 2026-12-19:**
-   Hermes runs the pipeline first, with one skill, through Hub. Any other agent
-   can take over later through the same Hub grant. This decision authorizes no
-   build, deployment or collection start.
+1. **Who runs the pipeline first?** The owner's approval of Hermes
+   (2026-12-19) is **revoked**: the first pipeline agent is Claude or Codex,
+   the final choice is the owner's. Architect's recommendation: **Claude**.
+   - It is already the default signed-in agent of the fleet, so the skill
+     reuses the existing setup with no new account or key.
+   - Both run headless on a schedule and call Hub MCP tools, so neither has a
+     technical edge for six tools and a 15-minute loop; the deciding factor is
+     one less thing to set up and watch.
+   - Codex stays the drop-in replacement through the same Hub grant: if Claude
+     is unavailable (usage limit, sign-out), the same skill runs on Codex. The
+     code limits of section 6 keep the pipeline safe in between.
+   This authorizes no build, deployment or collection start.
 2. **Does the agent pause and resume sources on its own inside the limits?**
    Recommended: yes; profile and budget changes still wait for the owner's
    "да".
