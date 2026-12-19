@@ -999,7 +999,8 @@ profiles**, for two separate goals, each with its own criteria:
     date is the time that field was last changed in Twenty (from its change
     history; if not available, the record's last update time). If the
     search's information has no date, the current Twenty value is kept on a
-    conflict (owner, 2026-12-19). Source tags
+    conflict (owner, 2026-12-19). Information without a direct date is
+    rated by indirect signs (16.9). Source tags
     are never replaced: earlier tags stay, new ones are added. The search's
     own evidence stays in the «Поиск сигналов: …» fields (latest selection,
     below).
@@ -1066,6 +1067,44 @@ second store:
 Hexagonal: unchanged. `SelectedPeoplePort` with the `twenty-via-hub` adapter;
 the outbox is the existing `QueuePort`. Moving to an intermediate store later
 would change only the adapter.
+
+### 16.9 Freshness of undated information (owner request, 2026-12-19)
+
+Many facts come without a date: for example a LinkedIn role with no start
+date, while the author posted a week ago. Three different times are kept
+apart for every field value the search delivers:
+
+| Time | Meaning | Example |
+| --- | --- | --- |
+| **Event date** | When the fact became true | Started as Head of Sales on 2026-03-01 |
+| **Field confirmation** | When a source showed **this field with this value** | Profile page fetched today shows "Head of Sales"; the author headline in a post of 2026-12-12 shows "Head of Sales" |
+| **Profile activity** | When the person was last active at all | Posted a week ago, commented yesterday |
+
+A fresh post is profile activity, not an event date and not a confirmation
+of the role, unless the post itself carries the field (the author headline
+shown with the post is a confirmation as of the post date).
+
+**Confidence rule (proposal).** Each delivered value gets a level, stored in
+the «Поиск сигналов: …» fields with its times and source:
+
+| Level | When | Date used for "later wins" |
+| --- | --- | --- |
+| **A. Dated** | Event date known | Event date |
+| **B. Confirmed** | The field itself was seen at a known time (profile fetched by enrichment, headline on a dated post) | Confirmation time |
+| **C. Indirect** | No date and no confirmation of the field, but the profile is active (activity in the last 30 days) | none: activity only raises confidence |
+| **D. Undated** | No date, no confirmation, no recent activity | none |
+
+A numeric confidence for the record (for the CRM agent and statistics):
+source weight × freshness. Source weight: official profile page 1.0, author
+headline on a post 0.8, third-party aggregator 0.6. Freshness from the date
+used: 1.0 up to 30 days, 0.7 up to 180 days, 0.4 older; level C gets 0.3 by
+activity alone, level D 0.
+
+**Replacement.** Levels A and B follow the owner's rule "the later date
+wins" (16.7); level D keeps the current Twenty value (owner). Whether level C
+may ever replace a Twenty value automatically is **open**; until decided, a
+level C value does not replace anything and is only stored with its
+confidence for the CRM agent.
 
 ## 17. Earlier descriptions of signal search (found and used)
 
