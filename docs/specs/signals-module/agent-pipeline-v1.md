@@ -954,3 +954,72 @@ spec 0.8 → 1.3 and implementation 1.2 (`signal_v12`).
   instead), Mastra only for scoring and consumer action workflows (not for
   schedules), capability + bindings for collection through Apify MCP, and the
   automatic tuning of section 14.
+
+## 18. Parallel enrichment inside one branch
+
+Owner request (2026-12-19): find the earlier description of parallel
+enrichment and show it on the owner's example: one post is at the same time
+material for social media (branch A) and a reason to assess its author as a
+venue (branch B). Branch B requests enrichment of the author (followers,
+topics and more); branch A goes on independently. Design only.
+
+### 18.1 Earlier descriptions and what is implemented
+
+| Source | Link | What it says | Status |
+| --- | --- | --- | --- |
+| Draft concept, decision **D6** "Enrichment is a side station" (gxg_agents_v2 PR #396, closed, head `efc8a534`) | [signal-search-module-concept.md → D6](https://github.com/dmitry-v-ko/gxg_agents_v2/blob/efc8a5341ffb0003d5bf32bde110239dbcf13c67/docs/plans/signal-search-module-concept.md#d6-enrichment-is-a-side-station); scheme in section 3 of the same file; budget Q13 | On-demand, called by any worker or by scoring; one trip for one entity; result in a shared entity card with its fetch date; same connector limits as collection; price cap per call; 10 USD a month; article research is not enrichment | Docs only |
+| Concept of 2026-12-11 (GxG-hub, merged PR #52) | [`concept.md`](concept.md) §3.1 "Enrichment", §3.4 item 5, §3.5 `signals.enrichment.request` | D6 carried over: side station, shared entity card, scoring may request enrichment, tool for workers | Docs only |
+| Signal Intelligence v1.3 | [README.md → Extensible structured data](https://github.com/dmitry-v-ko/gxg_agents_v2/blob/0553768beb/docs/specs/domains/signal-intelligence/README.md#extensible-structured-data) | A new attribute comes as a **versioned enrichment projection** of the item; history stays immutable; evaluation records which enrichment version it used; `unknown` is never zero | Spec; storage hook implemented (below) |
+| `signal_v12` code | migration `20260924010000_signal_v12_target_architecture.sql` (columns `enrichment_schema_id`, `_version`, `_model_version`, `_evidence_ref` on Source Inbox items); `adapters/postgres-collection.ts`, `adapters/postgres-evaluation.ts` (evidence pinned into each evaluation) | Only the record of which enrichment an item and an evaluation used | **Implemented: evidence fields only.** No enrichment station, queue, worker or tool exists in signals |
+| CRM domain (`gxg_agents_v2`) | `domains/crm/application.ts` (`CrmEnrichmentService`, public-web research of a CRM person), `workflows/crm/telegram-account-enrichment.ts` (Mastra workflow) | Enrichment of CRM people, run by the operator | Implemented, outside signals; a candidate adapter for "person" enrichment |
+
+Parallel enrichment between branches is **not implemented anywhere**; it is
+described only as D6 and in the concept.
+
+### 18.2 The owner's example
+
+```text
+ card: LinkedIn post by author X
+   ├─ branch A  Marketer, profile "content idea" ≥ 7 ─► pulls ─► action: post idea ─► done
+   │                                                   (never waits for B)
+   └─ branch B  Partnerships, profile "venue fit" ≥ 6 ─► pulls ─► needs author data
+                   │ signals.enrichment.request(entity="linkedin:author:X",
+                   │                            kind="profile_stats", max_cost=$0.05)
+                   ▼
+             enrichment job (own queue, own budget) ─► binding through Apify MCP
+                   ▼
+             entity card "linkedin:author:X": followers, topics, post rate, fetched_at
+                   ▼
+             event "entity ready" ─► branch B continues: scores the author as a venue,
+                                     its own action (for example a CRM lead through Hub propose)
+```
+
+1. Both branches get the card at the same time (section 16).
+2. Branch A finishes its action; it does not know branch B exists.
+3. Branch B asks for enrichment and waits only for itself. Its candidate is
+   `waiting_enrichment`, not failed.
+4. The module runs the trip as a separate job: its own queue and workers, the
+   enrichment budget (10 USD a month, price cap per call, D6), the same
+   governor limits as collection.
+5. The result is a shared **entity card** with its fetch date (D6), stored as a
+   versioned enrichment projection (v1.3). Any later branch that needs the same
+   author within the freshness window (default 7 days) gets it without a new
+   paid trip: the job key is entity + kind + window.
+6. Branch B is told "entity ready" (event, and the entity shows in its next
+   `signals.cards.query`), then scores the author for its own profile as a new
+   evaluation that records the enrichment version used.
+7. If the enrichment fails or the budget is out, only branch B's candidate
+   waits or fails; A and the flow are untouched.
+
+### 18.3 Hexagonal placement
+
+| Part | Layer |
+| --- | --- |
+| Entity card, freshness window, job key, price cap, `waiting_enrichment` state | Core |
+| `RequestEnrichment`, `RunEnrichmentJob` | Application |
+| Enrichment capabilities (`linkedin.author.profile`, `reddit.user.about`) with bindings | Same capability + bindings model as collection (section 12); transport `apify-mcp` or `http` |
+| `signals.enrichment.request`, event "entity ready" | Hub MCP tool and event for consumers |
+| What to do with the enriched author | The consumer of branch B (its Mastra workflow) |
+
+Article research for content stays inside the content consumer and is not
+enrichment (D6).
