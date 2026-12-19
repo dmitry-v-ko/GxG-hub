@@ -967,7 +967,7 @@ profiles**, for two separate goals, each with its own criteria:
   to the CRM now.
   - One person can carry both labels; a person already in the CRM gets the
     label added, not a duplicate record (match by profile link first, then
-    by name and company).
+    by name and company; details below).
   - The record holds the profile link, the source post link, role, company,
     industry or audience size and topics from the person card, and the
     selection reason with score and criteria version.
@@ -981,16 +981,29 @@ profiles**, for two separate goals, each with its own criteria:
     or label a Person from the signals consumer); the call still goes
     through Hub and is audited, and any other CRM write keeps its normal
     approval.
-  - **Source field.** Every such Person carries the filterable source
-    **«Поиск сигналов»** in addition to its label, so the CRM can list
-    everything the search added.
+  - **Source as a tag (owner, 2026-12-19).** The tag **«Поиск сигналов»** is
+    added once to every Person the search selects, next to the label, so the
+    CRM can filter everything the search found.
+  - **Existing contact (owner, 2026-12-19).** If the person is already in
+    Twenty, the search enriches that record: no duplicate, and no separate
+    history entry per finding. The existing source and tags stay as they
+    are; «Поиск сигналов» and the label are added once if missing. Example:
+    a contact with «Добавлен вручную» gets «Поиск сигналов» as well, so both
+    ways of discovery are visible.
+  - **Field rule for existing contacts (architect's addition).** The search
+    fills only empty standard fields (role, company, links) and never
+    overwrites a value someone entered; its own data goes into dedicated
+    fields named «Поиск сигналов: …» (latest selection, below). This keeps
+    manual data safe.
   - **Audit after the signal is gone.** The source signal is deleted after 14
-    days (section 19), so the CRM record is self-contained: it stores the
-    post link and a short text excerpt, collection and selection dates, the
-    source, provider and binding, the search plan version, the profile
-    (criteria) version, the scorer version, the score and reason, and the
-    enrichment data used with its version. The module keeps its aggregated
-    statistics per version for 4 months.
+    days (section 19), so the CRM record is self-contained. Since there is no
+    history entry per finding, the record keeps the **latest selection** in
+    the «Поиск сигналов: …» fields, overwritten by each new selection: post
+    link and a short excerpt, first and latest selection dates, number of
+    selections, source, provider and binding, search plan version, profile
+    (criteria) version, scorer version, score and reason, and the enrichment
+    data used with its version. The module keeps its aggregated statistics
+    per version for 4 months.
   - **CRM agent, after the fact.** A CRM agent later reviews the quality of
     search and scoring from these records and cleans up (relabels or removes
     wrong people) inside the CRM with its own grants. Its verdicts are sent
