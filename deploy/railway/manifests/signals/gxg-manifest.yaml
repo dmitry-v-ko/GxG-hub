@@ -1,0 +1,79 @@
+# Manifest of the signals MCP connector (MCC-01). Design: GxG-hub docs/specs/signals-module/agent-pipeline-v1.md, sections 5 and 15.
+# Identity: X-GxG-Identity from the Hub identity adapter (SEC-03), aud = signals.
+# Changing tools are write_reversible: they need the controller lease, the state version and an idempotency_key (MCC-07).
+connector: signals
+version: 0.1.0
+contract: gxg-mcp-connector/v1
+tools:
+  - name: signals.pipeline.status
+    version: 1.0.0
+    title: "Состояние поиска сигналов"
+    effect_class: read
+    action: read
+    resource: { type: pipeline, scope: single }
+    input_schema: schemas/pipeline-status.input.json
+    limits: { timeout_s: 10 }
+  - name: signals.sources.list
+    version: 1.0.0
+    title: "Источники"
+    effect_class: read
+    action: read
+    resource: { type: pipeline, scope: single }
+    input_schema: schemas/sources-list.input.json
+    limits: { timeout_s: 10 }
+  - name: signals.lease.acquire
+    version: 1.0.0
+    title: "Взять управление поиском"
+    effect_class: write_reversible
+    action: write
+    resource: { type: pipeline, scope: single }
+    input_schema: schemas/lease-acquire.input.json
+    limits: { timeout_s: 10 }
+  - name: signals.lease.release
+    version: 1.0.0
+    title: "Отдать управление поиском"
+    effect_class: write_reversible
+    action: write
+    resource: { type: pipeline, scope: single }
+    input_schema: schemas/lease-release.input.json
+    limits: { timeout_s: 10 }
+  - name: signals.pipeline.set
+    version: 1.0.0
+    title: "Режим источника"
+    effect_class: write_reversible
+    action: write
+    resource: { type: pipeline, scope: single }
+    input_schema: schemas/pipeline-set.input.json
+    limits: { timeout_s: 10 }
+  - name: signals.profile.get
+    version: 1.0.0
+    title: "Профиль оценки"
+    effect_class: read
+    action: read
+    resource: { type: profile, scope: single }
+    input_schema: schemas/profile-get.input.json
+    limits: { timeout_s: 10 }
+  - name: signals.profile.propose
+    version: 1.0.0
+    title: "Предложить новую версию профиля"
+    effect_class: write_reversible
+    action: write
+    resource: { type: profile, scope: single }
+    input_schema: schemas/profile-propose.input.json
+    limits: { timeout_s: 10 }
+  - name: signals.cards.query
+    version: 1.0.0
+    title: "Оценённые карточки"
+    effect_class: read
+    action: collect
+    resource: { type: profile, scope: single }
+    input_schema: schemas/cards-query.input.json
+    limits: { max_results: 100, timeout_s: 10 }
+  - name: signals.stats.get
+    version: 1.0.0
+    title: "Статистика поиска сигналов"
+    effect_class: read
+    action: read
+    resource: { type: pipeline, scope: single }
+    input_schema: schemas/stats-get.input.json
+    limits: { timeout_s: 10 }
