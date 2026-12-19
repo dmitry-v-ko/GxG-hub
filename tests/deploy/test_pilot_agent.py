@@ -145,7 +145,8 @@ def test_the_marketer_gets_only_its_landing_tools_and_its_own_status(monkeypatch
     gateways = {
         "landing.catalog.list": "landing", "landing.page.propose_publish": "landing", "bundle.pairs.list": "landing",
         "bundle.pair.create": "landing", "creative.image.render": "creative", "effects.status": "approval",
-        "signals.pipeline.status": "signals", "signals.sources.list": "signals",  # read only (2026-12-19)
+        "signals.pipeline.status": "signals", "signals.sources.list": "signals", "signals.profile.get": "signals",
+        "signals.cards.query": "signals", "signals.stats.get": "signals",  # read and collect only (2026-12-19)
     }  # fmt: skip
     assert job.ALLOWED == set(gateways) and job.SUFFIX == "-marketer"  # type: ignore[attr-defined]
     assert job.EMAIL == "marketer@t-pilot.agents.gxg.example.com"  # type: ignore[attr-defined]
@@ -271,9 +272,12 @@ def test_the_creatives_engine_reads_files_only_and_has_its_own_vault_names(monke
     assert "CREATIVE_ENGINE_AGENT_TOKEN" in vault["secrets"] and "CREATIVE_ENGINE_AGENT_IDS" in vault["owner_env"]
 
 
-SIGNALS_OPERATOR = {
-    "signals.pipeline.status", "signals.sources.list", "signals.lease.acquire", "signals.lease.release",
-    "signals.pipeline.set",
+SIGNALS_READ = {
+    "signals.pipeline.status", "signals.sources.list", "signals.profile.get", "signals.cards.query",
+    "signals.stats.get",
+}  # fmt: skip
+SIGNALS_OPERATOR = SIGNALS_READ | {
+    "signals.lease.acquire", "signals.lease.release", "signals.pipeline.set", "signals.profile.propose",
 }  # fmt: skip
 APIFY_DISCOVERY = {"search-actors", "fetch-actor-details"}
 APIFY_RUNS = {"call-actor", "get-actor-run", "get-actor-run-list", "get-dataset-items", "abort-actor-run"}
@@ -370,6 +374,7 @@ def test_the_signals_manifest_is_the_module_copy() -> None:
     assert manifest["connector"] == "signals"
     assert {t["name"] for t in manifest["tools"]} == SIGNALS_OPERATOR
     reads = {t["name"] for t in manifest["tools"] if t["effect_class"] == "read"}
-    assert reads == {"signals.pipeline.status", "signals.sources.list"}
+    assert reads == SIGNALS_READ  # exactly what the marketer gets; every other tool is write_reversible
+    assert {t["action"] for t in manifest["tools"] if t["effect_class"] != "read"} == {"write"}
     for t in manifest["tools"]:
         assert (JOB.parent / "manifests/signals" / t["input_schema"]).is_file()

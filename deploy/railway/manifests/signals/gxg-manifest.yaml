@@ -45,3 +45,35 @@ tools:
     resource: { type: pipeline, scope: single }
     input_schema: schemas/pipeline-set.input.json
     limits: { timeout_s: 10 }
+  - name: signals.profile.get
+    version: 1.0.0
+    title: "Профиль оценки"
+    effect_class: read
+    action: read
+    resource: { type: profile, scope: single }
+    input_schema: schemas/profile-get.input.json
+    limits: { timeout_s: 10 }
+  - name: signals.profile.propose
+    version: 1.0.0
+    title: "Предложить новую версию профиля"
+    effect_class: write_reversible
+    action: write
+    resource: { type: profile, scope: single }
+    input_schema: schemas/profile-propose.input.json
+    limits: { timeout_s: 10 }
+  - name: signals.cards.query
+    version: 1.0.0
+    title: "Оценённые карточки"
+    effect_class: read
+    action: collect
+    resource: { type: profile, scope: single }
+    input_schema: schemas/cards-query.input.json
+    limits: { max_results: 100, timeout_s: 10 }
+  - name: signals.stats.get
+    version: 1.0.0
+    title: "Статистика поиска сигналов"
+    effect_class: read
+    action: read
+    resource: { type: pipeline, scope: single }
+    input_schema: schemas/stats-get.input.json
+    limits: { timeout_s: 10 }

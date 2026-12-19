@@ -99,8 +99,20 @@ PILOT_ALLOWED = {  # the tools the pilot agent may see and call (originalName); 
     "kb.context.get",
     *APIFY_TOOLS,
 }
-SIGNALS_READ_TOOLS = ("signals.pipeline.status", "signals.sources.list")
-SIGNALS_OPERATOR_TOOLS = (*SIGNALS_READ_TOOLS, "signals.lease.acquire", "signals.lease.release", "signals.pipeline.set")
+SIGNALS_READ_TOOLS = (  # read and collect tools of the signals manifest: no lease, no change
+    "signals.pipeline.status",
+    "signals.sources.list",
+    "signals.profile.get",
+    "signals.cards.query",
+    "signals.stats.get",
+)
+SIGNALS_OPERATOR_TOOLS = (
+    *SIGNALS_READ_TOOLS,
+    "signals.lease.acquire",
+    "signals.lease.release",
+    "signals.pipeline.set",
+    "signals.profile.propose",
+)
 APIFY_DISCOVERY_TOOLS = ("search-actors", "fetch-actor-details")
 AGENT_ALLOWED = {  # other agents of the tenant: their own tool sets (owner decision 2026-11-29: Signals agent)
     "signals": {"telegram.chats.list", "telegram.participants.collect"},
@@ -129,7 +141,7 @@ AGENT_ALLOWED = {  # other agents of the tenant: their own tool sets (owner deci
         "bundle.pair.create",
         "creative.image.render",
         "effects.status",
-        *SIGNALS_READ_TOOLS,  # the signals pipeline state, read only (2026-12-19)
+        *SIGNALS_READ_TOOLS,  # signals read and scored cards, never a changing signals tool (2026-12-19)
     },
     # The creatives engine itself (agent:t-pilot:creative-engine): reads its client profile from gxg-files, read tools
     # only; the grant files-creative-engine-read limits it to the space profile-reverse. No upload, share or propose.

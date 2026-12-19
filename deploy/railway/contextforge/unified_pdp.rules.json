@@ -131,7 +131,10 @@
       "tools.invoke.creative-t-pilot-creative-image-render",
       "tools.invoke.approval-t-pilot-effects-status",
       "tools.invoke.signals-t-pilot-signals-pipeline-status",
-      "tools.invoke.signals-t-pilot-signals-sources-list"
+      "tools.invoke.signals-t-pilot-signals-sources-list",
+      "tools.invoke.signals-t-pilot-signals-profile-get",
+      "tools.invoke.signals-t-pilot-signals-cards-query",
+      "tools.invoke.signals-t-pilot-signals-stats-get"
     ],
     "resource_types": [
       "tool"
@@ -139,7 +142,7 @@
     "resource_ids": [
       "*"
     ],
-    "reason": "Marketer agent (owner decision 2026-12-19, Hermes profile marketer): reVerse bundles of the client reverse only: landing catalogue, publication proposal (a person approves every one), bundle pairs, creative render (its own gateway creative-t-pilot since the creative generator became a separate service, owner 2026-12-19) and the status of its own proposals; the signals pipeline state read only (pipeline.status, sources.list, 2026-12-19); prefixed names only; never bundle.run.add (run results come only from a person), no Telegram, KB or Gmail"
+    "reason": "Marketer agent (owner decision 2026-12-19, Hermes profile marketer): reVerse bundles of the client reverse only: landing catalogue, publication proposal (a person approves every one), bundle pairs, creative render (its own gateway creative-t-pilot since the creative generator became a separate service, owner 2026-12-19) and the status of its own proposals; signals read only (pipeline.status, sources.list, profile.get, cards.query, stats.get, 2026-12-19), never a changing signals tool; prefixed names only; never bundle.run.add (run results come only from a person), no Telegram, KB or Gmail"
   },
   {
     "id": "t-pilot.creative-engine",
@@ -176,6 +179,10 @@
       "tools.invoke.signals-t-pilot-signals-lease-acquire",
       "tools.invoke.signals-t-pilot-signals-lease-release",
       "tools.invoke.signals-t-pilot-signals-pipeline-set",
+      "tools.invoke.signals-t-pilot-signals-profile-get",
+      "tools.invoke.signals-t-pilot-signals-cards-query",
+      "tools.invoke.signals-t-pilot-signals-stats-get",
+      "tools.invoke.signals-t-pilot-signals-profile-propose",
       "tools.invoke.apify-t-pilot-search-actors",
       "tools.invoke.apify-t-pilot-fetch-actor-details"
     ],
@@ -185,7 +192,7 @@
     "resource_ids": [
       "*"
     ],
-    "reason": "Signals pipeline agent (owner decision 2026-12-19, design agent-pipeline-v1 section 15.1; Claude and Codex have the same rights, group signals-pipeline-operator): the five signals.* tools and read-only Apify discovery (search-actors, fetch-actor-details on the token-less gateway apify-t-pilot); prefixed names only; no Apify run tool, no other connector"
+    "reason": "Signals pipeline agent (owner decision 2026-12-19, design agent-pipeline-v1 section 15.1; Claude and Codex have the same rights, group signals-pipeline-operator): the nine signals.* tools (profile.propose creates a draft only; the owner activates it) and read-only Apify discovery (search-actors, fetch-actor-details on the token-less gateway apify-t-pilot); prefixed names only; no Apify run tool, no other connector"
   },
   {
     "id": "t-pilot.signals-agent-codex",
@@ -201,6 +208,10 @@
       "tools.invoke.signals-t-pilot-signals-lease-acquire",
       "tools.invoke.signals-t-pilot-signals-lease-release",
       "tools.invoke.signals-t-pilot-signals-pipeline-set",
+      "tools.invoke.signals-t-pilot-signals-profile-get",
+      "tools.invoke.signals-t-pilot-signals-cards-query",
+      "tools.invoke.signals-t-pilot-signals-stats-get",
+      "tools.invoke.signals-t-pilot-signals-profile-propose",
       "tools.invoke.apify-t-pilot-search-actors",
       "tools.invoke.apify-t-pilot-fetch-actor-details"
     ],
@@ -210,7 +221,7 @@
     "resource_ids": [
       "*"
     ],
-    "reason": "Signals pipeline agent (owner decision 2026-12-19, design agent-pipeline-v1 section 15.1; Claude and Codex have the same rights, group signals-pipeline-operator): the five signals.* tools and read-only Apify discovery (search-actors, fetch-actor-details on the token-less gateway apify-t-pilot); prefixed names only; no Apify run tool, no other connector"
+    "reason": "Signals pipeline agent (owner decision 2026-12-19, design agent-pipeline-v1 section 15.1; Claude and Codex have the same rights, group signals-pipeline-operator): the nine signals.* tools (profile.propose creates a draft only; the owner activates it) and read-only Apify discovery (search-actors, fetch-actor-details on the token-less gateway apify-t-pilot); prefixed names only; no Apify run tool, no other connector"
   },
   {
     "id": "t-pilot.signals-service",

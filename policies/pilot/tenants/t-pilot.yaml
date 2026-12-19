@@ -168,29 +168,48 @@ grants:
       - files:files-pilot/space/profile-reverse
     expires_at: "2027-12-01T00:00:00Z"
     reason: "Creatives engine: the reverse client profile for renders"
-  # Signals module (owner decision 2026-12-19, design agent-pipeline-v1 sections 5 and 15.1). One pipeline per tenant: the
-  # manifest's tools carry resource type pipeline without an argument, so the RID names the tenant's single pipeline.
-  # Read: pipeline.status and sources.list. Write: lease.acquire/release and pipeline.set (write_reversible, no approval;
-  # the module refuses them without the controller lease and the state version the agent read).
+  # Signals module (owner decision 2026-12-19, design agent-pipeline-v1 sections 5 and 15.1); tools of the module manifest
+  # (gxg-signals-service main 6c3b332). Resources: the tenant's single pipeline (status, sources, lease, modes, stats; the
+  # tools carry no argument, so the RID names it `main`) and the tenant's scoring profiles (`profile/*`: profile.get and
+  # profile.propose act on the active profile, cards.query may name one). All changing tools are write_reversible without
+  # approval: the module refuses them without the controller lease and the state version the agent read, and
+  # profile.propose only creates a draft that the owner activates.
   - id: signals-operator-read
     subjects: [group:signals-pipeline-operator]
     actions: [read]
     resources:
       - signals:signals-pilot/pipeline/main
+      - signals:signals-pilot/profile/*
     expires_at: "2027-12-01T00:00:00Z"
-    reason: "Signals pipeline agents: pipeline status and sources"
+    reason: "Signals pipeline agents: pipeline status, sources, stats and the scoring profile"
+  - id: signals-operator-collect
+    subjects: [group:signals-pipeline-operator]
+    actions: [collect]
+    resources:
+      - signals:signals-pilot/profile/*
+    expires_at: "2027-12-01T00:00:00Z"
+    reason: "Signals pipeline agents: scored cards (cards.query) to judge the profile and the sources"
   - id: signals-operator-write
     subjects: [group:signals-pipeline-operator]
     actions: [write]
     resources:
       - signals:signals-pilot/pipeline/main
+      - signals:signals-pilot/profile/*
     expires_at: "2027-12-01T00:00:00Z"
-    reason: "Signals pipeline agents: controller lease and source modes, each change with a reason"
-  # Worker agents read the pipeline state only; they never take the lease or change a mode.
+    reason: "Signals pipeline agents: controller lease, source modes and profile drafts, each change with a reason"
+  # Worker agents read the pipeline state and the profile and take scored cards; they never change anything.
   - id: signals-marketer-read
     subjects: [agent:t-pilot:marketer]
     actions: [read]
     resources:
       - signals:signals-pilot/pipeline/main
+      - signals:signals-pilot/profile/*
     expires_at: "2027-12-01T00:00:00Z"
-    reason: "Marketer: read the signals pipeline state"
+    reason: "Marketer: signals pipeline state, stats and the scoring profile"
+  - id: signals-marketer-collect
+    subjects: [agent:t-pilot:marketer]
+    actions: [collect]
+    resources:
+      - signals:signals-pilot/profile/*
+    expires_at: "2027-12-01T00:00:00Z"
+    reason: "Marketer: scored cards for content and outreach (each card delivered once)"
