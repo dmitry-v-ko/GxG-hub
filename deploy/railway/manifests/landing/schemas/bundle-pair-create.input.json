@@ -1,0 +1,34 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["client_ref", "hypothesis", "landing", "creative", "idempotency_key"],
+  "properties": {
+    "client_ref": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "minLength": 1, "maxLength": 40 },
+    "hypothesis": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$", "maxLength": 63, "description": "Becomes utm_campaign." },
+    "landing": {
+      "type": "object", "additionalProperties": false, "required": ["url", "version"],
+      "properties": {
+        "url": { "type": "string", "pattern": "^https://[^\\s?#]+$", "maxLength": 2048, "description": "Published page on the client site, without query." },
+        "version": { "type": "string", "pattern": "^[A-Za-z0-9._@/:-]+$", "minLength": 1, "maxLength": 200 }
+      }
+    },
+    "creative": {
+      "type": "object", "additionalProperties": false, "required": ["id", "files"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$", "maxLength": 63 },
+        "files": {
+          "type": "array", "minItems": 1, "maxItems": 10,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["path", "sha256"],
+            "properties": {
+              "path": { "type": "string", "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._/-]*$", "minLength": 1, "maxLength": 300 },
+              "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$", "maxLength": 64 }
+            }
+          }
+        }
+      }
+    },
+    "idempotency_key": { "type": "string", "minLength": 8, "maxLength": 256 },
+    "business_task_id": { "type": "string", "minLength": 1, "maxLength": 256 }
+  }
+}
