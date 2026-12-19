@@ -1027,7 +1027,39 @@ It is never run for all cards and never on a schedule (owner, 2026-12-19).
 | What to do with the enriched author | The consumer of branch B (its Mastra workflow) |
 
 Article research for content stays inside the content consumer and is not
-enrichment (D6).
+enrichment (D6); the boundary is in 18.4.
+
+### 18.4 Topics as entities (owner, 2026-12-19)
+
+An agent may also order enrichment of a **topic** it found, on request, the
+same way as for a person. Entity kinds:
+
+| Kind | Example | Enrichment gives |
+| --- | --- | --- |
+| `person` (author, blogger, possible client) | `linkedin:author:X` | followers, topics, post rate, role, company |
+| `topic` | `topic:long-b2b-sales-cycle` | how much it is discussed and where (sources, communities), trend over recent weeks, leading authors, related topics, sample links |
+
+- A topic card is a shared entity in the warehouse, keyed by a normalized
+  topic name, created when an agent orders it, reused by every branch, not
+  refreshed, the same rules as a person card (section 19).
+- Cards link to topics the same way they link to authors, so a branch can ask
+  "what else is said on this topic" without new collection.
+- Enrichment capabilities for topics (for example
+  `topic.discussion.stats`) use the same capability + bindings model; their
+  first bindings are searches through Apify MCP.
+
+**Boundary with research for one publication (content agent):**
+
+| | Topic enrichment (module) | Research for a publication (content agent) |
+| --- | --- | --- |
+| Question | "Is this topic a market signal, how big, who drives it?" | "What do I write in this post about it?" |
+| Result | Shared topic card in the warehouse, reused by all branches | Notes, facts, quotes, draft for one piece |
+| Ordered by | Any agent or branch, through `signals.enrichment.request(kind="topic")` | The content agent inside its own branch |
+| Stored | In the module, under the rules of section 19 | In the content agent's own storage, never in the warehouse |
+| Budget | Enrichment budget (D6, price cap per call) | The content agent's own budget |
+
+The content agent may read the topic card as an input to its research, but
+its research never writes back into the warehouse.
 
 ## 19. Retention and refresh (owner decision)
 
@@ -1043,11 +1075,11 @@ Decided by the owner, 2026-12-19. Design only; no data is deleted now.
   not extend the card's life.
 - **Enrichment only on request, reused, not refreshed.** An agent orders
   enrichment of one person itself when it sees a promising blogger or an
-  author who may be a client (section 18). There is no bulk enrichment of all
+  author who may be a client, or of one topic it found (section 18). There is no bulk enrichment of all
   cards and no periodic re-fetch. An entity card is fetched once and reused by
   every branch that needs it.
-- **Retention of author cards is not agreed yet.** The 14 days apply to
-  signals only. Until the owner decides, author (entity) cards are not deleted
+- **Retention of author and topic cards is not agreed yet.** The 14 days apply to
+  signals only. Until the owner decides, entity cards (authors and topics) are not deleted
   by the retention job and are not refreshed; the decision is open
   (open question at the end of this section).
 - **Consumers keep what they took.** A consumer that took a card keeps its own
@@ -1059,7 +1091,7 @@ Decided by the owner, 2026-12-19. Design only; no data is deleted now.
 
 ### Open owner question
 
-- **How long are author cards kept?** Signals live 14 days; author cards
+- **How long are author and topic cards kept?** Signals live 14 days; author and topic cards
   from enrichment have no agreed term yet. Options: same 14 days after the
   last card that points to them; a longer fixed term (for example 90 days);
   or until a consumer takes the person into its own system (for example the
