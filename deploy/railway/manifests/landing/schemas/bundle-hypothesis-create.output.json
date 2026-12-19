@@ -1,0 +1,10 @@
+{
+  "type": "object", "additionalProperties": false,
+  "required": ["intent_id", "status", "hypothesis", "hypothesis_status"],
+  "properties": {
+    "intent_id": { "type": "string", "maxLength": 256 },
+    "status": { "enum": ["pending_approval", "approved", "executing", "succeeded", "failed", "outcome_unknown", "reconciled_succeeded", "reconciled_failed", "rejected", "expired", "cancelled"] },
+    "hypothesis": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+    "hypothesis_status": { "const": "draft" }
+  }
+}

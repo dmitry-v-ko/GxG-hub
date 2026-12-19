@@ -126,22 +126,26 @@ grants:
   # or creative right. Publication is external_effect and always goes to a person (approval rule landing-publish-human);
   # pairs are write_reversible proposals that Approval executes without a person (not_required). Creatives come from
   # the separate creatives engine (connector creative, grants below).
-  # bundle.run.add is never the marketer's: run results come only from a person; a propose grant covers every tool of
-  # the RID, so the PDP rule, the virtual server and the approval rule landing-run-marketer-deny refuse it.
+  # Hypotheses journal and metrics (owner decision 2026-12-19): read covers bundle.hypotheses.list and bundle.pairs.list;
+  # propose covers bundle.hypothesis.create, bundle.hypothesis.update_status and bundle.metrics.record, all
+  # write_reversible and not_required. bundle.metrics.record takes a pair and a period only; the landing engine reads the
+  # numbers from PostHog itself and stores them with the query and a PostHog link, so the agent never types a number.
+  # bundle.run.add (agent-supplied results) is never the marketer's; a propose grant covers every tool of the RID, so
+  # the PDP rule, the virtual server and the approval rule landing-run-marketer-deny refuse it.
   - id: landing-marketer-read
     subjects: [agent:t-pilot:marketer]
     actions: [read]
     resources:
       - landing:landing-pilot/client/reverse
     expires_at: "2027-12-01T00:00:00Z"
-    reason: "Marketer: landing catalogue and bundle pairs of reverse"
+    reason: "Marketer: landing catalogue, bundle pairs and the hypotheses journal of reverse"
   - id: landing-marketer-propose
     subjects: [agent:t-pilot:marketer]
     actions: [propose]
     resources:
       - landing:landing-pilot/client/reverse
     expires_at: "2027-12-01T00:00:00Z"
-    reason: "Marketer: propose reverse landings (a person approves each) and pairs (no person); never runs"
+    reason: "Marketer: propose reverse landings (a person approves each), pairs, hypotheses and engine-read metrics (no person); never runs"
   # Creatives (owner decision 2026-12-19): the creative generator is its own service with its own connection, so new
   # formats never depend on landings. creative.image.render is write_reversible: Approval executes it without a person.
   - id: creative-marketer-read
