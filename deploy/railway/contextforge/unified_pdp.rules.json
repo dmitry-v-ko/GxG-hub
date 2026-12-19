@@ -129,7 +129,9 @@
       "tools.invoke.landing-t-pilot-bundle-pairs-list",
       "tools.invoke.landing-t-pilot-bundle-pair-create",
       "tools.invoke.creative-t-pilot-creative-image-render",
-      "tools.invoke.approval-t-pilot-effects-status"
+      "tools.invoke.approval-t-pilot-effects-status",
+      "tools.invoke.signals-t-pilot-signals-pipeline-status",
+      "tools.invoke.signals-t-pilot-signals-sources-list"
     ],
     "resource_types": [
       "tool"
@@ -137,7 +139,7 @@
     "resource_ids": [
       "*"
     ],
-    "reason": "Marketer agent (owner decision 2026-12-19, Hermes profile marketer): reVerse bundles of the client reverse only: landing catalogue, publication proposal (a person approves every one), bundle pairs, creative render (its own gateway creative-t-pilot since the creative generator became a separate service, owner 2026-12-19) and the status of its own proposals; prefixed names only; never bundle.run.add (run results come only from a person), no Telegram, KB or Gmail"
+    "reason": "Marketer agent (owner decision 2026-12-19, Hermes profile marketer): reVerse bundles of the client reverse only: landing catalogue, publication proposal (a person approves every one), bundle pairs, creative render (its own gateway creative-t-pilot since the creative generator became a separate service, owner 2026-12-19) and the status of its own proposals; the signals pipeline state read only (pipeline.status, sources.list, 2026-12-19); prefixed names only; never bundle.run.add (run results come only from a person), no Telegram, KB or Gmail"
   },
   {
     "id": "t-pilot.creative-engine",
@@ -159,5 +161,78 @@
       "*"
     ],
     "reason": "Creatives engine (agent:t-pilot:creative-engine): reads the reverse client profile through gxg-files (list, search, get with a read ticket); the space is limited by the grant files-creative-engine-read; prefixed names only; no upload, share, propose or any other tool"
+  },
+  {
+    "id": "t-pilot.signals-agent-claude",
+    "roles": [
+      "*"
+    ],
+    "conditions": {
+      "subject.email": "signals-agent-claude@t-pilot.agents.gxg.example.com"
+    },
+    "actions": [
+      "tools.invoke.signals-t-pilot-signals-pipeline-status",
+      "tools.invoke.signals-t-pilot-signals-sources-list",
+      "tools.invoke.signals-t-pilot-signals-lease-acquire",
+      "tools.invoke.signals-t-pilot-signals-lease-release",
+      "tools.invoke.signals-t-pilot-signals-pipeline-set",
+      "tools.invoke.apify-t-pilot-search-actors",
+      "tools.invoke.apify-t-pilot-fetch-actor-details"
+    ],
+    "resource_types": [
+      "tool"
+    ],
+    "resource_ids": [
+      "*"
+    ],
+    "reason": "Signals pipeline agent (owner decision 2026-12-19, design agent-pipeline-v1 section 15.1; Claude and Codex have the same rights, group signals-pipeline-operator): the five signals.* tools and read-only Apify discovery (search-actors, fetch-actor-details on the token-less gateway apify-t-pilot); prefixed names only; no Apify run tool, no other connector"
+  },
+  {
+    "id": "t-pilot.signals-agent-codex",
+    "roles": [
+      "*"
+    ],
+    "conditions": {
+      "subject.email": "signals-agent-codex@t-pilot.agents.gxg.example.com"
+    },
+    "actions": [
+      "tools.invoke.signals-t-pilot-signals-pipeline-status",
+      "tools.invoke.signals-t-pilot-signals-sources-list",
+      "tools.invoke.signals-t-pilot-signals-lease-acquire",
+      "tools.invoke.signals-t-pilot-signals-lease-release",
+      "tools.invoke.signals-t-pilot-signals-pipeline-set",
+      "tools.invoke.apify-t-pilot-search-actors",
+      "tools.invoke.apify-t-pilot-fetch-actor-details"
+    ],
+    "resource_types": [
+      "tool"
+    ],
+    "resource_ids": [
+      "*"
+    ],
+    "reason": "Signals pipeline agent (owner decision 2026-12-19, design agent-pipeline-v1 section 15.1; Claude and Codex have the same rights, group signals-pipeline-operator): the five signals.* tools and read-only Apify discovery (search-actors, fetch-actor-details on the token-less gateway apify-t-pilot); prefixed names only; no Apify run tool, no other connector"
+  },
+  {
+    "id": "t-pilot.signals-service",
+    "roles": [
+      "*"
+    ],
+    "conditions": {
+      "subject.email": "signals-service@t-pilot.agents.gxg.example.com"
+    },
+    "actions": [
+      "tools.invoke.apify-signals-t-pilot-call-actor",
+      "tools.invoke.apify-signals-t-pilot-get-actor-run",
+      "tools.invoke.apify-signals-t-pilot-get-actor-run-list",
+      "tools.invoke.apify-signals-t-pilot-get-dataset-items",
+      "tools.invoke.apify-signals-t-pilot-abort-actor-run"
+    ],
+    "resource_types": [
+      "tool"
+    ],
+    "resource_ids": [
+      "*"
+    ],
+    "reason": "Signals module itself (agent:t-pilot:signals-service): the five Apify run tools of the gateway apify-signals-t-pilot (registered only with the Apify token, after the owner's yes to the paid probe); prefixed names only; no signals.* tool, no other connector"
   }
 ]

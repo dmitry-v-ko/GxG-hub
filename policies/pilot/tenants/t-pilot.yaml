@@ -19,6 +19,9 @@ connections:
   - id: files-pilot
     domain: files
     credential_ref: secret://t-pilot/files/pilot  # gxg-files (docs/specs/file-storage-v1.md): one space per client profile
+  - id: signals-pilot
+    domain: signals
+    credential_ref: secret://t-pilot/signals/pilot  # the module's database and Apify run access live in the module only
 
 principals:
   agents:
@@ -27,10 +30,20 @@ principals:
     - id: agent:t-pilot:hermes  # Hermes (VDS hermes-eu-01): Telegram read + propose, KB read (owner 2026-12-01/02) + KB propose (card 50, 2026-12-11)
     - id: agent:t-pilot:marketer  # Hermes' working profile `marketer`: reVerse bundles only (owner 2026-12-19)
     - id: agent:t-pilot:creative-engine  # the creatives engine itself: reads the reverse profile (logo, fonts), nothing else
+    # Signals module (docs/specs/signals-module/agent-pipeline-v1.md, sections 5 and 15.1): two pipeline agents with the same
+    # rights (group signals-pipeline-operator) so the audit shows which one acted, and the module's own principal that
+    # calls the Apify run tools (virtual server of gateway apify-signals-<tenant>; PDP rule t-pilot.signals-service).
+    - id: agent:t-pilot:signals-agent-claude
+    - id: agent:t-pilot:signals-agent-codex
+    - id: agent:t-pilot:signals-service
 
   humans:
     - id: oidc:https://accounts.google.com:115004991056982692610
       roles: [approver]  # the pilot owner (approver in the UI; operator is GXG_ADMIN_OPERATORS / GXG_UI_OPERATORS, not a grants role)
+
+groups:
+  # The one grant role of the pipeline agents (section 15.1): Claude and Codex get exactly the same rights.
+  signals-pipeline-operator: [agent:t-pilot:signals-agent-claude, agent:t-pilot:signals-agent-codex]
 
 grants:
   # The three chats the owner chose for the pilot (Telegram wizard, scope of the connection). Read and collect for the
@@ -155,3 +168,29 @@ grants:
       - files:files-pilot/space/profile-reverse
     expires_at: "2027-12-01T00:00:00Z"
     reason: "Creatives engine: the reverse client profile for renders"
+  # Signals module (owner decision 2026-12-19, design agent-pipeline-v1 sections 5 and 15.1). One pipeline per tenant: the
+  # manifest's tools carry resource type pipeline without an argument, so the RID names the tenant's single pipeline.
+  # Read: pipeline.status and sources.list. Write: lease.acquire/release and pipeline.set (write_reversible, no approval;
+  # the module refuses them without the controller lease and the state version the agent read).
+  - id: signals-operator-read
+    subjects: [group:signals-pipeline-operator]
+    actions: [read]
+    resources:
+      - signals:signals-pilot/pipeline/main
+    expires_at: "2027-12-01T00:00:00Z"
+    reason: "Signals pipeline agents: pipeline status and sources"
+  - id: signals-operator-write
+    subjects: [group:signals-pipeline-operator]
+    actions: [write]
+    resources:
+      - signals:signals-pilot/pipeline/main
+    expires_at: "2027-12-01T00:00:00Z"
+    reason: "Signals pipeline agents: controller lease and source modes, each change with a reason"
+  # Worker agents read the pipeline state only; they never take the lease or change a mode.
+  - id: signals-marketer-read
+    subjects: [agent:t-pilot:marketer]
+    actions: [read]
+    resources:
+      - signals:signals-pilot/pipeline/main
+    expires_at: "2027-12-01T00:00:00Z"
+    reason: "Marketer: read the signals pipeline state"

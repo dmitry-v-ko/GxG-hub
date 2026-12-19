@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -144,6 +145,7 @@ def test_the_marketer_gets_only_its_landing_tools_and_its_own_status(monkeypatch
     gateways = {
         "landing.catalog.list": "landing", "landing.page.propose_publish": "landing", "bundle.pairs.list": "landing",
         "bundle.pair.create": "landing", "creative.image.render": "creative", "effects.status": "approval",
+        "signals.pipeline.status": "signals", "signals.sources.list": "signals",  # read only (2026-12-19)
     }  # fmt: skip
     assert job.ALLOWED == set(gateways) and job.SUFFIX == "-marketer"  # type: ignore[attr-defined]
     assert job.EMAIL == "marketer@t-pilot.agents.gxg.example.com"  # type: ignore[attr-defined]
@@ -267,3 +269,107 @@ def test_the_creatives_engine_reads_files_only_and_has_its_own_vault_names(monke
     assert module.PREFIX == "CREATIVE_ENGINE"  # a valid variable name: CREATIVE_ENGINE_AGENT_TOKEN in the vault
     vault = yaml.safe_load((JOB.parent / "services.yaml").read_text("utf-8"))["services"]["pilot-agent"]
     assert "CREATIVE_ENGINE_AGENT_TOKEN" in vault["secrets"] and "CREATIVE_ENGINE_AGENT_IDS" in vault["owner_env"]
+
+
+SIGNALS_OPERATOR = {
+    "signals.pipeline.status", "signals.sources.list", "signals.lease.acquire", "signals.lease.release",
+    "signals.pipeline.set",
+}  # fmt: skip
+APIFY_DISCOVERY = {"search-actors", "fetch-actor-details"}
+APIFY_RUNS = {"call-actor", "get-actor-run", "get-actor-run-list", "get-dataset-items", "abort-actor-run"}
+
+
+def _rule(agent: str) -> dict[str, Any]:
+    rules = json.loads((JOB.parent / "contextforge/unified_pdp.rules.json").read_text("utf-8"))
+    rule: dict[str, Any] = next(r for r in rules if r["id"] == f"t-pilot.{agent}")
+    assert rule["conditions"] == {"subject.email": f"{agent}@t-pilot.agents.gxg.example.com"}
+    return rule
+
+
+def _prefixed(gateway: str, tools: set[str]) -> set[str]:
+    return {f"tools.invoke.{gateway}-t-pilot-{t.replace('.', '-').replace('_', '-')}" for t in tools}
+
+
+@pytest.mark.parametrize("agent", ["signals-agent-claude", "signals-agent-codex"])
+def test_the_signals_pipeline_agents_have_the_same_tools_and_no_apify_run(
+    monkeypatch: pytest.MonkeyPatch, agent: str
+) -> None:
+    """Design agent-pipeline-v1 section 15.1: two principals, one role, same rights; Apify discovery is read-only."""
+    monkeypatch.setenv("GXG_AGENT", agent)
+    job = load_job()
+    assert job.ALLOWED == SIGNALS_OPERATOR | APIFY_DISCOVERY  # type: ignore[attr-defined]
+    assert job.SUFFIX == f"-{agent}"  # type: ignore[attr-defined]
+    assert set(_rule(agent)["actions"]) == _prefixed("signals", SIGNALS_OPERATOR) | _prefixed("apify", APIFY_DISCOVERY)
+    assert not APIFY_RUNS & job.ALLOWED  # type: ignore[attr-defined]
+
+
+def test_only_the_signals_module_may_run_apify_actors(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GXG_AGENT", "signals-service")
+    job = load_job()
+    assert job.ALLOWED == APIFY_RUNS  # type: ignore[attr-defined]
+    assert set(_rule("signals-service")["actions"]) == _prefixed("apify-signals", APIFY_RUNS)
+    rules = json.loads((JOB.parent / "contextforge/unified_pdp.rules.json").read_text("utf-8"))
+    runners = {
+        r["id"] for r in rules for a in r["actions"] if "apify-signals-" in a or a.split("-t-pilot-")[-1] in APIFY_RUNS
+    }
+    assert runners == {"t-pilot.signals-service"}
+    spec = importlib.util.spec_from_file_location("pa_sig", JOB.parents[2] / "scripts/deploy/pilot_agent.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.PREFIX == "SIGNALS_SERVICE"
+    vault = yaml.safe_load((JOB.parent / "services.yaml").read_text("utf-8"))["services"]["pilot-agent"]
+    for name in ("SIGNALS_AGENT_CLAUDE", "SIGNALS_AGENT_CODEX", "SIGNALS_SERVICE"):
+        assert f"{name}_AGENT_TOKEN" in vault["secrets"] and f"{name}_AGENT_IDS" in vault["owner_env"]
+    assert "APIFY_SIGNALS_TOKEN" not in vault["secrets"]  # set by the owner after the paid-probe yes, never generated
+
+
+APIFY_BEARER = "apify-bearer-MARKER"
+
+
+def test_no_signals_or_apify_run_gateway_until_their_switches_are_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("GXG_SIGNALS_MCP", "GXG_APIFY_SIGNALS_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    job = load_job()
+    assert "signals-t-pilot" not in job.GATEWAYS and "apify-signals-t-pilot" not in job.GATEWAYS  # type: ignore[attr-defined]
+    assert set(job.GATEWAYS["apify-t-pilot"].split("tools=", 1)[1].split(",")).isdisjoint(APIFY_RUNS)  # type: ignore[attr-defined]
+
+
+def test_the_apify_run_gateway_carries_only_the_run_tools_and_the_token_as_its_bearer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GXG_SIGNALS_MCP", "https://signals.example.test/mcp")
+    monkeypatch.setenv("GXG_APIFY_SIGNALS_TOKEN", APIFY_BEARER)
+    job = load_job()
+    assert job.GATEWAYS["signals-t-pilot"] == "https://signals.example.test/mcp"  # type: ignore[attr-defined]
+    assert "signals-t-pilot" not in job.GATEWAY_AUTH  # type: ignore[attr-defined]  # the module checks X-GxG-Identity
+    url = job.GATEWAYS["apify-signals-t-pilot"]  # type: ignore[attr-defined]
+    assert job.urlsplit(url).hostname == "mcp.apify.com"  # type: ignore[attr-defined]
+    assert set(url.split("tools=", 1)[1].split(",")) == APIFY_RUNS
+    body = job.gateway_body("apify-signals-t-pilot", url, "team")  # type: ignore[attr-defined]
+    assert body["auth_type"] == "bearer" and body["auth_token"] == APIFY_BEARER
+    assert "auth_token" not in job.gateway_body("apify-t-pilot", job.GATEWAYS["apify-t-pilot"], "team")  # type: ignore[attr-defined]
+
+
+def test_the_setup_passes_the_apify_token_as_a_reference_only_on_the_switch(monkeypatch: pytest.MonkeyPatch) -> None:
+    def load() -> object:
+        spec = importlib.util.spec_from_file_location("pa_switch", JOB.parents[2] / "scripts/deploy/pilot_agent.py")
+        assert spec and spec.loader
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    monkeypatch.delenv("GXG_APIFY_SIGNALS", raising=False)
+    assert load().APIFY_SIGNALS_VARS == {}  # type: ignore[attr-defined]
+    monkeypatch.setenv("GXG_APIFY_SIGNALS", "1")
+    assert load().APIFY_SIGNALS_VARS == {"GXG_APIFY_SIGNALS_TOKEN": "${{pilot-agent.APIFY_SIGNALS_TOKEN}}"}  # type: ignore[attr-defined]
+
+
+def test_the_signals_manifest_is_the_module_copy() -> None:
+    manifest = yaml.safe_load((JOB.parent / "manifests/signals/gxg-manifest.yaml").read_text("utf-8"))
+    assert manifest["connector"] == "signals"
+    assert {t["name"] for t in manifest["tools"]} == SIGNALS_OPERATOR
+    reads = {t["name"] for t in manifest["tools"] if t["effect_class"] == "read"}
+    assert reads == {"signals.pipeline.status", "signals.sources.list"}
+    for t in manifest["tools"]:
+        assert (JOB.parent / "manifests/signals" / t["input_schema"]).is_file()

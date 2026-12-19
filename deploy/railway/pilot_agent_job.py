@@ -70,6 +70,18 @@ if os.environ.get("GXG_CREATIVE_MCP"):
         )
     GATEWAYS[f"creative-{TENANT}"] = os.environ["GXG_CREATIVE_MCP"]
     GATEWAY_AUTH[f"creative-{TENANT}"] = os.environ["GXG_CREATIVE_GATEWAY_TOKEN"]
+# Signals module (owner decision 2026-12-19, docs/specs/signals-module/agent-pipeline-v1.md sections 5, 12.4, 15.1): it runs
+# on the VDS, off Railway, so it has no default address; its gateway signals-<tenant> is registered only once the deploy
+# sets GXG_SIGNALS_MCP. The module checks X-GxG-Identity (aud signals) on every call and needs no gateway bearer.
+if os.environ.get("GXG_SIGNALS_MCP"):
+    GATEWAYS[f"signals-{TENANT}"] = os.environ["GXG_SIGNALS_MCP"]
+# Apify run tools for the signals module only (gateway apify-signals-<tenant>, the module principal's virtual server).
+# They start paid actor runs, so they need the Apify token: GXG_APIFY_SIGNALS_TOKEN is a reference to
+# pilot-agent.APIFY_SIGNALS_TOKEN, which the owner sets only after the yes to the paid probe. No token, no gateway.
+APIFY_RUN_TOOLS = ("call-actor", "get-actor-run", "get-actor-run-list", "get-dataset-items", "abort-actor-run")
+if os.environ.get("GXG_APIFY_SIGNALS_TOKEN"):
+    GATEWAYS[f"apify-signals-{TENANT}"] = "https://mcp.apify.com?tools=" + ",".join(APIFY_RUN_TOOLS)
+    GATEWAY_AUTH[f"apify-signals-{TENANT}"] = os.environ["GXG_APIFY_SIGNALS_TOKEN"]
 # Gmail: Google's Gmail MCP as gateway gmail-<tenant>, registered by the owner in the operator UI with an OAuth client of the owner
 # and scope gmail.readonly (2026-12-03). Not in GATEWAYS: setup neither creates nor refreshes it (a refresh needs the
 # user's Google token); it builds Hermes's server from the tools the gateway already has. See docs/runbooks/gmail-hermes.md.
@@ -87,6 +99,9 @@ PILOT_ALLOWED = {  # the tools the pilot agent may see and call (originalName); 
     "kb.context.get",
     *APIFY_TOOLS,
 }
+SIGNALS_READ_TOOLS = ("signals.pipeline.status", "signals.sources.list")
+SIGNALS_OPERATOR_TOOLS = (*SIGNALS_READ_TOOLS, "signals.lease.acquire", "signals.lease.release", "signals.pipeline.set")
+APIFY_DISCOVERY_TOOLS = ("search-actors", "fetch-actor-details")
 AGENT_ALLOWED = {  # other agents of the tenant: their own tool sets (owner decision 2026-11-29: Signals agent)
     "signals": {"telegram.chats.list", "telegram.participants.collect"},
     "hermes": {  # owner decisions 2026-12-01/02: Telegram read + propose (approved by the owner), effects, KB read; card 50: KB propose
@@ -114,10 +129,17 @@ AGENT_ALLOWED = {  # other agents of the tenant: their own tool sets (owner deci
         "bundle.pair.create",
         "creative.image.render",
         "effects.status",
+        *SIGNALS_READ_TOOLS,  # the signals pipeline state, read only (2026-12-19)
     },
     # The creatives engine itself (agent:t-pilot:creative-engine): reads its client profile from gxg-files, read tools
     # only; the grant files-creative-engine-read limits it to the space profile-reverse. No upload, share or propose.
     "creative-engine": {"files.objects.list", "files.objects.search", "files.objects.get"},
+    # Signals pipeline agents (section 15.1): Claude and Codex, the same tools; Apify discovery is read-only and comes from
+    # the token-less gateway apify-<tenant>; never an Apify run tool (those belong to the module itself).
+    "signals-agent-claude": {*SIGNALS_OPERATOR_TOOLS, *APIFY_DISCOVERY_TOOLS},
+    "signals-agent-codex": {*SIGNALS_OPERATOR_TOOLS, *APIFY_DISCOVERY_TOOLS},
+    # The signals module itself: only the Apify run tools of gateway apify-signals-<tenant>.
+    "signals-service": set(APIFY_RUN_TOOLS),
 }
 if AGENT != "pilot" and AGENT not in AGENT_ALLOWED:  # fail closed: a typo must not get the pilot's tool set
     raise SystemExit(f"unknown agent {AGENT!r}: add its tool set to AGENT_ALLOWED")

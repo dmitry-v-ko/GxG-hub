@@ -91,7 +91,8 @@ def test_landing_rights_belong_to_the_marketer_only() -> None:
         assert g["subjects"] == [MARKETER] and g["resources"] == [REVERSE]  # the client reverse only
     marketer = [g for g in GRANTS["grants"] if MARKETER in g["subjects"]]
     creative = [g for g in GRANTS["grants"] if any(r.startswith("creative:") for r in g["resources"])]
-    assert marketer == landing + creative  # no Telegram, KB or anything else
+    signals_read = [g for g in GRANTS["grants"] if g["id"] == "signals-marketer-read"]
+    assert marketer == landing + creative + signals_read  # no Telegram, KB or anything else
 
 
 def test_creative_rights_belong_to_the_marketer_only_on_reverse() -> None:
@@ -118,4 +119,24 @@ def test_the_creatives_engine_reads_only_the_reverse_profile_space() -> None:
     assert files == mine
     assert {"id": "files-pilot", "domain": "files"}.items() <= next(
         c for c in GRANTS["connections"] if c["id"] == "files-pilot"
+    ).items()
+
+
+SIGNALS = "signals:signals-pilot/pipeline/main"
+OPERATORS = ["agent:t-pilot:signals-agent-claude", "agent:t-pilot:signals-agent-codex"]
+
+
+def test_the_signals_pipeline_agents_share_one_role_and_workers_only_read() -> None:
+    assert GRANTS["groups"]["signals-pipeline-operator"] == OPERATORS
+    signals = {g["id"]: g for g in GRANTS["grants"] if any(r.startswith("signals:") for r in g["resources"])}
+    assert {k: (g["subjects"], g["actions"], g["resources"]) for k, g in signals.items()} == {
+        "signals-operator-read": (["group:signals-pipeline-operator"], ["read"], [SIGNALS]),
+        "signals-operator-write": (["group:signals-pipeline-operator"], ["write"], [SIGNALS]),
+        "signals-marketer-read": ([MARKETER], ["read"], [SIGNALS]),
+    }
+    module = "agent:t-pilot:signals-service"
+    assert {"id": module} in GRANTS["principals"]["agents"]
+    assert not [g for g in GRANTS["grants"] if module in g["subjects"]]  # its only right is the PDP rule on Apify runs
+    assert {"id": "signals-pilot", "domain": "signals"}.items() <= next(
+        c for c in GRANTS["connections"] if c["id"] == "signals-pilot"
     ).items()

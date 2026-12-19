@@ -50,6 +50,14 @@ CREATIVE_VARS = (
     if os.environ.get("GXG_CREATIVE_MCP")
     else {}
 )
+# Signals module (2026-12-19): its MCP URL on the VDS, no bearer. The Apify run gateway only once the owner has set
+# pilot-agent.APIFY_SIGNALS_TOKEN after the yes to the paid probe (GXG_APIFY_SIGNALS=1 here); passed as a reference.
+SIGNALS_VARS = {"GXG_SIGNALS_MCP": os.environ["GXG_SIGNALS_MCP"]} if os.environ.get("GXG_SIGNALS_MCP") else {}
+APIFY_SIGNALS_VARS = (
+    {"GXG_APIFY_SIGNALS_TOKEN": "${{pilot-agent.APIFY_SIGNALS_TOKEN}}"}
+    if os.environ.get("GXG_APIFY_SIGNALS") == "1"
+    else {}
+)
 APPROVAL = "deploy/railway/approval.Dockerfile"
 UI = "deploy/railway/ui.Dockerfile"
 # Runs in the ui image: the saved scope of the pilot (chat refs in the order the operator chose them) with the titles.
@@ -197,6 +205,8 @@ class Jobs:
                 "PLATFORM_ADMIN_PASSWORD": "${{contextforge.PLATFORM_ADMIN_PASSWORD}}",
                 **LANDING_VARS,
                 **CREATIVE_VARS,
+                **SIGNALS_VARS,
+                **APIFY_SIGNALS_VARS,
             },
         )  # fmt: skip
         ids, sealed = parse_log(lines)
