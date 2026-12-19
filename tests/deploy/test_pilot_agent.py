@@ -120,13 +120,14 @@ def test_the_hermes_agent_gets_telegram_read_and_propose_effects_and_kb_only(mon
         "telegram.chats.list": "telegram", "telegram.messages.search": "telegram", "telegram.thread.read": "telegram",
         "telegram.message.propose": "telegram", "effects.status": "approval", "effects.cancel": "approval",
         "kb.documents.search": "kb", "kb.documents.get": "kb", "kb.context.get": "kb",
+        "kb.document.propose_create": "kb", "kb.document.propose_update": "kb",  # card 50: KB writes via propose
     }  # fmt: skip
     assert job.ALLOWED == set(gateways) and job.SUFFIX == "-hermes"  # type: ignore[attr-defined]
     assert "telegram.participants.collect" not in job.ALLOWED  # type: ignore[attr-defined]  # no collect, no pii
     rules = json.loads((JOB.parent / "contextforge/unified_pdp.rules.json").read_text("utf-8"))
     hermes = next(r for r in rules if r["id"] == "t-pilot.hermes")
     assert hermes["conditions"] == {"subject.email": job.EMAIL}  # type: ignore[attr-defined]
-    prefixed = {f"tools.invoke.{gw}-t-pilot-{t.replace('.', '-')}" for t, gw in gateways.items()}
+    prefixed = {f"tools.invoke.{gw}-t-pilot-{t.replace('.', '-').replace('_', '-')}" for t, gw in gateways.items()}
     assert set(hermes["actions"]) == prefixed | {"tools.invoke." + t for t in gateways}
 
 

@@ -56,6 +56,7 @@ REGISTRY_KEYS = {
     "executor": ("executor", "GXG_SVC_PUBLIC_KEY"),
     "approval-mcp": ("mcp", "GXG_SVC_PUBLIC_KEY"),
     "telegram": ("telegram", "TELEGRAM_SVC_PUBLIC_KEY"),
+    "kb": ("kb", "KB_SVC_PUBLIC_KEY"),
 }
 
 

@@ -13,6 +13,7 @@ from scripts.deploy import railway_deploy as rd
 from tests.deploy.mock_railway import MockRailway
 
 HOST = "telegram.railway.internal"
+KB = "kb.railway.internal"
 
 
 def issue() -> dict[str, str]:
@@ -32,7 +33,7 @@ def test_server_certificate_is_signed_by_the_ca_for_the_private_name() -> None:
     assert ca.extensions.get_extension_for_class(x509.BasicConstraints).value.ca is True
     assert cert.extensions.get_extension_for_class(x509.BasicConstraints).value.ca is False
     assert "PRIVATE KEY" not in pki["ca_cert"] + pki["server_cert"]  # the CA key is not part of the set at all
-    assert set(pki) == {"ca_cert", "server_cert", "server_key"}
+    assert set(pki) == {"ca_cert", "server_cert", "server_key", f"server_cert@{KB}", f"server_key@{KB}"}
 
 
 def handshake(pki: dict[str, str], tmp_path: Path, server_name: str) -> None:
@@ -67,6 +68,15 @@ def test_handshake_succeeds_for_the_connector_name_and_fails_for_another(tmp_pat
         handshake(pki, tmp_path, "executor.railway.internal")
 
 
+def test_each_extra_host_has_its_own_key_and_name(tmp_path: Path) -> None:
+    pki = issue()
+    kb = {"ca_cert": pki["ca_cert"], "server_cert": pki[f"server_cert@{KB}"], "server_key": pki[f"server_key@{KB}"]}
+    assert kb["server_key"] != pki["server_key"]
+    handshake(kb, tmp_path, KB)
+    with pytest.raises(ssl.SSLCertVerificationError):
+        handshake(kb, tmp_path, HOST)
+
+
 def test_another_ca_is_not_trusted(tmp_path: Path) -> None:
     mine, other = issue(), issue()
     with pytest.raises(ssl.SSLCertVerificationError):
@@ -81,6 +91,9 @@ def test_pki_lands_on_the_right_services_once_and_never_in_the_output(capsys: py
     assert "BEGIN PRIVATE KEY" in tg["TELEGRAM_EXECUTE_TLS_KEY"]
     assert "BEGIN CERTIFICATE" in tg["TELEGRAM_EXECUTE_TLS_CERT"] and "BEGIN CERTIFICATE" in ex["GXG_CONFIG__SSL_CERT"]
     assert not [k for k in ex if "TLS_KEY" in k]  # the executor gets the CA certificate only
+    kb = mock.by_name("kb")["vars"]
+    assert "BEGIN CERTIFICATE" in kb["KB_EXECUTE_TLS_CERT"]
+    assert kb["KB_EXECUTE_TLS_KEY"] != tg["TELEGRAM_EXECUTE_TLS_KEY"]
     text = first.out + first.err
     body = tg["TELEGRAM_EXECUTE_TLS_KEY"].splitlines()[1]
     assert tg["TELEGRAM_EXECUTE_TLS_KEY"] not in text and body not in text
