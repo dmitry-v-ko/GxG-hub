@@ -92,13 +92,17 @@ AGENT_ALLOWED = {  # other agents of the tenant: their own tool sets (owner deci
         "kb.document.propose_create",
         "kb.document.propose_update",
         *GMAIL_READ,  # owner goal 2026-12-19: read and search mail, never send, change or delete
-        # reVerse bundles (owner 2026-12-19): proposals only; a person approves publication, pairs and renders run at
-        # once; never bundle.run.add (run results come only from a person)
+    },
+    # Hermes' working profile `marketer` with its own principal (owner decision 2026-12-19): reVerse bundles only.
+    # Proposals only: a person approves publication, pairs and renders run at once; effects.status reads its own
+    # proposals; never bundle.run.add (run results come only from a person); no Telegram, KB or Gmail.
+    "marketer": {
         "landing.catalog.list",
         "landing.page.propose_publish",
         "bundle.pairs.list",
         "bundle.pair.create",
         "creative.image.render",
+        "effects.status",
     },
 }
 if AGENT != "pilot" and AGENT not in AGENT_ALLOWED:  # fail closed: a typo must not get the pilot's tool set

@@ -38,9 +38,9 @@ rules:
     match:
       tools: [landing.page.propose_publish]
     decision: require_approval
-  - id: landing-run-hermes-deny
-    description: "Run results come only from a person (owner 2026-12-19): Hermes never records a run, no intent is stored"
+  - id: landing-run-marketer-deny
+    description: "Run results come only from a person (owner 2026-12-19): the marketer never records a run, no intent"
     match:
       tools: [bundle.run.add]
-      requesters: [agent:t-pilot:hermes]
+      requesters: [agent:t-pilot:marketer]
     decision: deny
