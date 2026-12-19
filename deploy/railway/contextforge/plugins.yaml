@@ -23,7 +23,9 @@ plugins:
       private_key_file: /dev/shm/gxg-files/ADAPTER_KEY
       kid: pilot-adapter-1
       tenants: {'afecfe0f6572490a87e258d199e87347': {tenant: t-pilot, agent_domain: t-pilot.agents.gxg.example.com}}
-      connectors: {'d95c9047ea8c4c3f9dd77d7605d4baeb': telegram, '2f5ce608b3984b78aa6480889c106d5c': approval-mcp, 'c7152672d2214fb59b28be9b5a364001': kb}
+      connectors: {'d95c9047ea8c4c3f9dd77d7605d4baeb': telegram, '2f5ce608b3984b78aa6480889c106d5c': approval-mcp, 'c7152672d2214fb59b28be9b5a364001': kb, 'ROLLOUT_landing_gateway_id': landing, 'ROLLOUT_creative_gateway_id': creative}
+      # landing-t-pilot and creative-t-pilot get their ids when the marketer setup registers them at the rollout;
+      # scripts/deploy/offrail_fill.py writes them over the ROLLOUT markers (a marker matches no gateway: fail closed)
       # PILOT EXCEPTION to MCC-01 (owner decision 2026-11-25): third-party Apify MCP gets no identity header;
       # Google's Gmail MCP (gmail-t-pilot, read only for Hermes, owner goal 2026-12-19) likewise
       external: ['b16429d3f5a344c3979aaa5311ac59dc', 'a047ef4f7c2f4fd3b64f76480e7d9270']
