@@ -1,5 +1,6 @@
-"""The pilot's approval policy (owner decision 2026-12-02): Hermes sends to its three chats without a human, at most
-30 per hour; the 31st proposal is rate_limited before any intent; everyone and everything else needs a human."""
+"""The pilot's approval policy (owner decisions 2026-12-02, 2026-12-19): Hermes sends to the owner's two own chats
+without a human, at most 30 per hour; the public group «Serbia IT Jobs» needs a human (Hermes reads mail since
+2026-12-19); the 31st proposal is rate_limited before any intent; everyone and everything else needs a human."""
 
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ DOC = yaml.safe_load((ROOT / "policies/pilot/approval/t-pilot.yaml").read_text("
 GRANTS = yaml.safe_load((ROOT / "policies/pilot/tenants/t-pilot.yaml").read_text("utf-8"))
 PROPOSE = "telegram.message.propose"
 HERMES, PILOT = "agent:t-pilot:hermes", "agent:t-pilot:pilot"
+PUBLIC_GROUP = "telegram:tg-pilot/chat/tgc1_-xrk033uuz8qNKNE96ys5EKooJvWXVon"  # «Serbia IT Jobs [RU/UA/ENG]»
 
 
 def decide(requester: str, resource: str, used: int = 0) -> policy.Outcome:
@@ -25,11 +27,17 @@ def hermes_chats() -> list[str]:
     return next(g["resources"] for g in GRANTS["grants"] if g["id"] == "tg-hermes-propose")
 
 
-def test_hermes_sends_without_a_human_in_exactly_its_granted_chats() -> None:
+def test_hermes_sends_without_a_human_only_in_the_owners_own_chats() -> None:
     rule = next(r for r in DOC["rules"] if r["id"] == "tg-propose-hermes-auto")
-    assert sorted(rule["match"]["resources"]) == sorted(hermes_chats())  # auto only where it may propose at all
-    for chat in hermes_chats():
+    own = [c for c in hermes_chats() if c != PUBLIC_GROUP]
+    assert PUBLIC_GROUP in hermes_chats() and len(own) == 2
+    assert sorted(rule["match"]["resources"]) == sorted(own)  # auto only where it may propose, never the public group
+    for chat in own:
         assert decide(HERMES, chat).mode == "auto"
+
+
+def test_hermes_needs_a_human_in_the_public_group() -> None:
+    assert decide(HERMES, PUBLIC_GROUP).mode == "human"
 
 
 def test_everything_else_needs_a_human() -> None:
