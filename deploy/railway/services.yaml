@@ -15,7 +15,7 @@ project: gxg-hub-pilot
 environment: production
 tenant: t-pilot  # pilot tenant: names the payload keys of Approval (crypto.py) and the gateway tenant
 repo: {name: dmitry-v-ko/GxG-hub, branch: claude/m13-deploy}
-pki: {host: telegram.railway.internal}  # internal CA (AS-07): the executor trusts it, the connector's execute port (8081) serves a cert for this name
+pki: {host: telegram.railway.internal, extra_hosts: [kb.railway.internal]}  # internal CA (AS-07): the executor trusts it, each connector's execute port (8081) serves a cert for its own name
 
 services:
   # ---------------------------------------------------------------- databases (private networking only)
@@ -424,18 +424,35 @@ services:
       && printf %s "$KB_CONNECTIONS_JSON" > /dev/shm/kb/connections.json
       && printf %s "$KB_DB_CA" > /dev/shm/kb/ca.pem
       && printf %s "$GXG_BUNDLE_B64" | base64 -d | tar -xz -C /dev/shm/kb/bundle
+      && printf %s "$KB_WRITER_PASSWORD" > /dev/shm/kb/writer.password
+      && printf %s "$KB_SVC_KEY" > /dev/shm/kb/svc.key
+      && printf %s "$KB_EXECUTE_TLS_CERT" > /dev/shm/kb/tls.crt
+      && printf %s "$KB_EXECUTE_TLS_KEY" > /dev/shm/kb/tls.key
       && export KB_DATABASE_PASSWORD_FILE=/dev/shm/kb/db.password KB_CONNECTIONS_FILE=/dev/shm/kb/connections.json
       KB_BUNDLE_DIR=/dev/shm/kb/bundle KB_STATE_FILE=/dev/shm/kb/bundle-state.json
-      && unset KB_DATABASE_PASSWORD KB_CONNECTIONS_JSON KB_DB_CA GXG_BUNDLE_B64 && exec python -m kb_service'
+      KB_WRITER_PASSWORD_FILE=/dev/shm/kb/writer.password KB_SVC_KEY_FILE=/dev/shm/kb/svc.key
+      KB_EXECUTE_TLS_CERT_FILE=/dev/shm/kb/tls.crt KB_EXECUTE_TLS_KEY_FILE=/dev/shm/kb/tls.key
+      && unset KB_DATABASE_PASSWORD KB_CONNECTIONS_JSON KB_DB_CA GXG_BUNDLE_B64 KB_WRITER_PASSWORD KB_SVC_KEY
+      KB_EXECUTE_TLS_CERT KB_EXECUTE_TLS_KEY && exec python -m kb_service'
     env:
       KB_IDENTITY_KEYS: ${{contextforge.GXG_IDENTITY_KEYS}}  # public keys of the ContextForge adapter (variant C), as TELEGRAM_IDENTITY_KEYS
+      KB_WRITES: "on"  # card 50: propose tools for Hermes; execute on 8081 (TLS by the pilot CA), only the executor reaches it
+      KB_APPROVAL_URL: http://${{api.RAILWAY_PRIVATE_DOMAIN}}:8090
     # KB_DATABASE_URL: conninfo of the KB database as gxg_kb_reader WITHOUT password, sslmode=verify-full (+ sslrootcert);
     # KB_CONNECTIONS_JSON: {"t-pilot": {"connection_id": "...", "workspace_id": "<uuid>"}}; KB_BUNDLE_KEYS, GXG_BUNDLE_B64: scripts/deploy/pilot_bundle.py
     seed:
       KB_DB_CA: {file: deploy/railway/supabase-root-2021-ca.crt}  # public Supabase Root 2021 CA (.crt: *.pem is refused by gitleaks.sh), SHA-256 80:70:25:AD…:CA:FA (sslrootcert=/dev/shm/kb/ca.pem)
-    owner_env: [KB_DATABASE_URL, KB_CONNECTIONS_JSON, KB_BUNDLE_KEYS, GXG_BUNDLE_B64]
+    # KB_WRITER_DATABASE_URL: as KB_DATABASE_URL but user=gxg_kb_writer (gxg-kb-service schema/roles/gxg_kb_writer.sql)
+    owner_env: [KB_DATABASE_URL, KB_WRITER_DATABASE_URL, KB_CONNECTIONS_JSON, KB_BUNDLE_KEYS, GXG_BUNDLE_B64]
     secrets:
       KB_DATABASE_PASSWORD: {gen: owner}  # password of gxg_kb_reader, set after the owner ran deploy/railway/sql/kb_reader.sql
+      KB_WRITER_PASSWORD: {gen: owner}  # password of gxg_kb_writer, set together with the role
+      KB_SVC_KEY: {gen: ed25519_seed}  # service JWT key, public half in the registry of the bundle
+      KB_EXECUTE_TLS_KEY: {gen: "pki:server_key@kb.railway.internal"}  # private key of the execute port certificate
+    config:
+      KB_SVC_PUBLIC_KEY: "ed25519_pub:KB_SVC_KEY"
+      KB_EXECUTE_TLS_CERT: "pki:server_cert@kb.railway.internal"  # certificate for kb.railway.internal, signed by the pilot CA
+    internal_urls: [KB_APPROVAL_URL]
 
 # Described, NOT deployed (M14 prep; the owner chose the orchestrator's schedule instead, every 10 h): this block is not under `services`, so apply, --verify and --audit never touch it.
 # To switch it on, the owner moves it under `services` (kind: cron sets cronSchedule, railway_deploy.py) and sets

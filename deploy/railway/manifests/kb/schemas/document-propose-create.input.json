@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "description": "Propose a reversible KB document creation.",
+  "required": [
+    "collection",
+    "title"
+  ],
+  "properties": {
+    "collection": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 256
+    },
+    "business_task_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "pattern": "\\S"
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 0,
+      "maxLength": 2000
+    },
+    "body_md": {
+      "type": "string",
+      "minLength": 0,
+      "maxLength": 20000
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "enriched"
+      ]
+    },
+    "data": {
+      "type": "object"
+    },
+    "source_ref": {
+      "type": "string",
+      "minLength": 0,
+      "maxLength": 256
+    }
+  }
+}

@@ -25,6 +25,7 @@
 | [Roadmap](roadmap-v1.md) | Этапы, PoC, критерии GO/NO-GO, порядок миграции |
 | [Mastra v2 decomposition decision](../decisions/2026-12-10-mastra-v2-decomposition.md) | Owner decisions of 2026-12-10: module targets, hosts, extraction order and cutover gates |
 | [Mastra extraction, steps 1–3](mastra-extraction/README.md) (proposed) | Implementation specs for KB via Hub, single Telegram session owner and the Signals module: gates, cutover, rollback, acceptance criteria |
+| [Hermes and the KB through Hub](hermes-kb-via-hub.md) (proposed) | How Hermes reads and writes the knowledge base only through Hub: one KB MCP with read and write grant profiles, the module write path through `propose`, the ordered build tasks and the last step that switches off direct Supabase access |
 
 ## Приоритет при противоречиях
 

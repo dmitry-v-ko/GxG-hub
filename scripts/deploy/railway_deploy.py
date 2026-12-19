@@ -352,6 +352,9 @@ class Values:
         it signs once and is dropped, a reissue creates a new CA (and so replaces every member of the set)."""
         if self._pki is None:
             host = str(self.spec["pki"]["host"])
+            extra = [
+                str(h) for h in self.spec["pki"].get("extra_hosts") or []
+            ]  # each its own key: `server_cert@<host>`
             now = datetime.now(UTC)
             ca_key = ec.generate_private_key(ec.SECP256R1())
             ca_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "gxg-pilot-internal-ca")])
@@ -379,29 +382,34 @@ class Values:
                 )
                 .sign(ca_key, hashes.SHA256())
             )  # fmt: skip
-            key = ec.generate_private_key(ec.SECP256R1())
-            cert = (
-                x509.CertificateBuilder()
-                .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, host)]))
-                .issuer_name(ca_name)
-                .public_key(key.public_key())
-                .serial_number(x509.random_serial_number())
-                .not_valid_before(now - timedelta(hours=1))
-                .not_valid_after(now + timedelta(days=365))
-                .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
-                .add_extension(  # Python 3.13 verifies strictly: the leaf names its issuer key
-                    x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), critical=False
-                )
-                .add_extension(x509.SubjectAlternativeName([x509.DNSName(host)]), critical=False)
-                .add_extension(x509.ExtendedKeyUsage([x509.oid.ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
-                .sign(ca_key, hashes.SHA256())
-            )  # fmt: skip
             pem = ser.Encoding.PEM
-            self._pki = {
-                "ca_cert": ca.public_bytes(pem).decode(),
-                "server_cert": cert.public_bytes(pem).decode(),
-                "server_key": key.private_bytes(pem, ser.PrivateFormat.PKCS8, ser.NoEncryption()).decode(),
-            }
+
+            def leaf(name: str) -> tuple[str, str]:
+                key = ec.generate_private_key(ec.SECP256R1())
+                cert = (
+                    x509.CertificateBuilder()
+                    .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)]))
+                    .issuer_name(ca_name)
+                    .public_key(key.public_key())
+                    .serial_number(x509.random_serial_number())
+                    .not_valid_before(now - timedelta(hours=1))
+                    .not_valid_after(now + timedelta(days=365))
+                    .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+                    .add_extension(  # Python 3.13 verifies strictly: the leaf names its issuer key
+                        x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), critical=False
+                    )
+                    .add_extension(x509.SubjectAlternativeName([x509.DNSName(name)]), critical=False)
+                    .add_extension(x509.ExtendedKeyUsage([x509.oid.ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+                    .sign(ca_key, hashes.SHA256())
+                )  # fmt: skip
+                return cert.public_bytes(pem).decode(), key.private_bytes(
+                    pem, ser.PrivateFormat.PKCS8, ser.NoEncryption()
+                ).decode()
+
+            server_cert, server_key = leaf(host)
+            self._pki = {"ca_cert": ca.public_bytes(pem).decode(), "server_cert": server_cert, "server_key": server_key}
+            for name in extra:
+                self._pki[f"server_cert@{name}"], self._pki[f"server_key@{name}"] = leaf(name)
         return self._pki
 
     def pki_members(self) -> list[tuple[str, str]]:
