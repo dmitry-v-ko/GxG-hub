@@ -958,12 +958,25 @@ profiles**, for two separate goals, each with its own criteria:
 - **Result now:** a "selected person" outcome with the person card reference,
   the criteria version, score and reason, reported back like any action
   outcome (feeds section 14).
-- **Out of scope:** publishing comments, sending messages, adding people to
-  CRM or any other contact with people. Later such steps are effects through
-  Hub `propose` and approval (16.1).
-- **Open:** where selected profiles are stored (for example a list in S3 like
-  seeds, the CRM, or the person cards in the module) is not agreed yet; until
-  then the outcome lives only in the module's action records.
+- **Out of scope:** publishing comments, sending messages or any other
+  contact with people. Later such steps are effects through Hub `propose` and
+  approval (16.1).
+- **Storage, decided by the owner 2026-12-19:** both kinds of selected
+  profiles are saved in **Twenty CRM** as People, with the label
+  **«Потенциальный клиент»** or **«Блогер»**. Design only; nothing is written
+  to the CRM now.
+  - One person can carry both labels; a person already in the CRM gets the
+    label added, not a duplicate record (match by profile link first, then
+    by name and company).
+  - The record holds the profile link, the source post link, role, company,
+    industry or audience size and topics from the person card, and the
+    selection reason with score and criteria version.
+  - The write goes through Hub to the CRM connector as an effect (`propose`,
+    then the approval policy, then the Executor, 16.1); the consumer holds no
+    CRM credentials. Hexagonal: `SelectedPeoplePort` in the consumer with a
+    `twenty-via-hub` adapter.
+  - Open: whether these CRM writes are auto-approved by policy or approved by
+    the owner one by one.
 
 ## 17. Earlier descriptions of signal search (found and used)
 
