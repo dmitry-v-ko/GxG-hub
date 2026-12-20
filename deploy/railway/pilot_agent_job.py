@@ -112,6 +112,10 @@ SIGNALS_OPERATOR_TOOLS = (
     "signals.lease.release",
     "signals.pipeline.set",
     "signals.profile.propose",
+    "signals.search_plan.get",  # owner decision 2026-12-20: search plan variants (section 14), the code promotes
+    "signals.search_plan.propose_variant",
+    "signals.entities.get",  # enrichment (section 18): read entity cards and order one inside the enrichment budget
+    "signals.enrichment.request",
 )
 APIFY_DISCOVERY_TOOLS = ("search-actors", "fetch-actor-details")
 AGENT_ALLOWED = {  # other agents of the tenant: their own tool sets (owner decision 2026-11-29: Signals agent)

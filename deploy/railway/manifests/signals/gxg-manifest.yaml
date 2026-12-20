@@ -1,6 +1,10 @@
 # Manifest of the signals MCP connector (MCC-01). Design: GxG-hub docs/specs/signals-module/agent-pipeline-v1.md, sections 5 and 15.
 # Identity: X-GxG-Identity from the Hub identity adapter (SEC-03), aud = signals.
 # Changing tools are write_reversible: they need the controller lease, the state version and an idempotency_key (MCC-07).
+# Profile activation is an effect (EFF): the agent only proposes, the owner approves in the Hub approval UI, the Executor
+# calls the internal signals.profile.execute on the internal port. high_risk: auto-approval is forbidden by the Hub.
+# Enrichment (section 18): operators and consumer workers order it inside the enrichment budget, no approval per call;
+# signals.enrichment.request is write_reversible with an idempotency_key, signals.entities.get is the read grant.
 connector: signals
 version: 0.1.0
 contract: gxg-mcp-connector/v1
@@ -46,23 +50,35 @@ tools:
     input_schema: schemas/pipeline-set.input.json
     limits: { timeout_s: 10 }
   - name: signals.profile.get
-    version: 1.0.0
-    title: "Профиль оценки"
+    version: 2.0.0
+    title: "Профили оценки"
     effect_class: read
     action: read
     resource: { type: profile, scope: single }
     input_schema: schemas/profile-get.input.json
     limits: { timeout_s: 10 }
   - name: signals.profile.propose
-    version: 1.0.0
+    version: 2.0.0
     title: "Предложить новую версию профиля"
     effect_class: write_reversible
     action: write
     resource: { type: profile, scope: single }
     input_schema: schemas/profile-propose.input.json
     limits: { timeout_s: 10 }
-  - name: signals.cards.query
+  - name: signals.profile.propose_activation
     version: 1.0.0
+    title: "Активировать версию профиля"
+    effect_class: high_risk
+    action: propose
+    resource: { type: profile, scope: single }
+    executes_via: signals.profile.execute   # internal port only, never an MCP tool (EFF-02, MCC-07)
+    input_schema: schemas/profile-propose_activation.input.json
+    preview:
+      title: "Активация профиля оценки"
+      fields: { version_id: "Версия" }
+    limits: { timeout_s: 15 }
+  - name: signals.cards.query
+    version: 2.0.0
     title: "Оценённые карточки"
     effect_class: read
     action: collect
@@ -76,4 +92,36 @@ tools:
     action: read
     resource: { type: pipeline, scope: single }
     input_schema: schemas/stats-get.input.json
+    limits: { timeout_s: 10 }
+  - name: signals.enrichment.request
+    version: 1.0.0
+    title: "Обогатить найденный объект"
+    effect_class: write_reversible
+    action: write
+    resource: { type: entity, scope: single }
+    input_schema: schemas/enrichment-request.input.json
+    limits: { timeout_s: 10 }
+  - name: signals.entities.get
+    version: 1.0.0
+    title: "Карточки сущностей"
+    effect_class: read
+    action: read
+    resource: { type: entity, scope: single }
+    input_schema: schemas/entities-get.input.json
+    limits: { timeout_s: 10 }
+  - name: signals.search_plan.get
+    version: 1.0.0
+    title: "Планы поиска"
+    effect_class: read
+    action: read
+    resource: { type: pipeline, scope: single }
+    input_schema: schemas/search_plan-get.input.json
+    limits: { timeout_s: 10 }
+  - name: signals.search_plan.propose_variant
+    version: 1.0.0
+    title: "Предложить вариант плана поиска"
+    effect_class: write_reversible
+    action: write
+    resource: { type: pipeline, scope: single }
+    input_schema: schemas/search_plan-propose_variant.input.json
     limits: { timeout_s: 10 }
