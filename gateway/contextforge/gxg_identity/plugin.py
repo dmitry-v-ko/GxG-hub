@@ -19,8 +19,9 @@ from cpex.framework import (
     ToolPreInvokeResult,
 )
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
+from mcpgateway.transports.context import user_context_var
 
-from .core import Config, Denied, claims_for, sign, with_identity, without_identity
+from .core import Config, Denied, claims_for, oauth_transport_identity, sign, with_identity, without_identity
 
 
 class GxgIdentityPlugin(Plugin):
@@ -34,12 +35,17 @@ class GxgIdentityPlugin(Plugin):
     async def tool_pre_invoke(self, payload: ToolPreInvokePayload, context: PluginContext) -> ToolPreInvokeResult:
         gc = context.global_context
         uc = gc.user_context
+        if uc is None:
+            # ContextForge 1.1.2's virtual-server OAuth path only fills its transport context.
+            email, teams = oauth_transport_identity(user_context_var.get(), gc.user)
+        else:
+            email, teams = uc.email or uc.user_id, uc.teams
         tool = gc.metadata.get("tool")  # the tool record ContextForge resolved, not the request
         try:
             claims = claims_for(
                 self._cfg,
-                email=(uc.email or uc.user_id) if uc else None,
-                teams=uc.teams if uc else None,
+                email=email,
+                teams=teams,
                 tool_team=getattr(tool, "team_id", None),
                 # ContextForge calls upstream with original_name whatever the alias
                 tool_name=getattr(tool, "original_name", None),
