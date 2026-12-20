@@ -74,6 +74,45 @@ def test_no_arguments_hash_as_empty_object() -> None:
     assert agent_claims(arguments=None)["ahs"] == core.args_hash({})
 
 
+OAUTH_USER = "reader@t-alpha.agents.example.com"
+OAUTH_CONTEXT = {
+    "auth_method": "oauth_access_token",
+    "is_authenticated": True,
+    "email": OAUTH_USER,
+    "oauth_server_id": "virtual-server-id",
+    "teams": [TEAM_A],
+}
+
+
+def test_verified_oauth_transport_identity_uses_normal_claims() -> None:
+    email, teams = core.oauth_transport_identity(OAUTH_CONTEXT, OAUTH_USER)
+    assert agent_claims(email=email, teams=teams)["sub"] == "agent:t-alpha:reader"
+
+
+@pytest.mark.parametrize(
+    ("context", "user"),
+    [
+        ({}, OAUTH_USER),
+        (OAUTH_CONTEXT | {"auth_method": "bearer"}, OAUTH_USER),
+        (OAUTH_CONTEXT | {"is_authenticated": False}, OAUTH_USER),
+        (OAUTH_CONTEXT | {"oauth_server_id": None}, OAUTH_USER),
+        (OAUTH_CONTEXT | {"teams": None}, OAUTH_USER),
+        (OAUTH_CONTEXT, None),
+        (OAUTH_CONTEXT, "another@t-alpha.agents.example.com"),
+    ],
+)
+def test_oauth_transport_identity_requires_verified_context(context: dict[str, Any], user: str | None) -> None:
+    email, teams = core.oauth_transport_identity(context, user)
+    with pytest.raises(core.Denied, match="no authenticated user"):
+        agent_claims(email=email, teams=teams)
+
+
+def test_oauth_transport_identity_cannot_bypass_tenant_scope() -> None:
+    email, teams = core.oauth_transport_identity(OAUTH_CONTEXT | {"teams": [TEAM_A, TEAM_B]}, OAUTH_USER)
+    with pytest.raises(core.Denied, match="caller token must be scoped to exactly the tool's team"):
+        agent_claims(email=email, teams=teams)
+
+
 NO_USER = "no authenticated user"
 NO_NAME = "tool record has no upstream name"
 NO_TEAM = "tool has no team or context tenant disagrees with the tool record"
