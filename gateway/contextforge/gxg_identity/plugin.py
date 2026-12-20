@@ -19,7 +19,7 @@ from cpex.framework import (
     ToolPreInvokeResult,
 )
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
-from mcpgateway.transports.context import user_context_var  # type: ignore[import-not-found]
+from mcpgateway.transports.context import user_context_var
 
 from .core import Config, Denied, claims_for, oauth_transport_identity, sign, with_identity, without_identity
 
