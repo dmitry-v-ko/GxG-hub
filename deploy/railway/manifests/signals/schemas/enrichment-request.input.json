@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "entity_kind": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+    },
+    "key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "enrichment_kind": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+    },
+    "max_cost_cents": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000
+    },
+    "card_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 128
+    }
+  },
+  "required": [
+    "entity_kind",
+    "key",
+    "enrichment_kind",
+    "max_cost_cents",
+    "idempotency_key"
+  ],
+  "additionalProperties": false
+}

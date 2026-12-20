@@ -187,6 +187,10 @@
       "tools.invoke.signals-t-pilot-signals-cards-query",
       "tools.invoke.signals-t-pilot-signals-stats-get",
       "tools.invoke.signals-t-pilot-signals-profile-propose",
+      "tools.invoke.signals-t-pilot-signals-search-plan-get",
+      "tools.invoke.signals-t-pilot-signals-search-plan-propose-variant",
+      "tools.invoke.signals-t-pilot-signals-entities-get",
+      "tools.invoke.signals-t-pilot-signals-enrichment-request",
       "tools.invoke.apify-t-pilot-search-actors",
       "tools.invoke.apify-t-pilot-fetch-actor-details"
     ],
@@ -196,7 +200,7 @@
     "resource_ids": [
       "*"
     ],
-    "reason": "Signals pipeline agent (owner decision 2026-12-19, design agent-pipeline-v1 section 15.1; Claude and Codex have the same rights, group signals-pipeline-operator): the nine signals.* tools (profile.propose creates a draft only; the owner activates it) and read-only Apify discovery (search-actors, fetch-actor-details on the token-less gateway apify-t-pilot); prefixed names only; no Apify run tool, no other connector"
+    "reason": "Signals pipeline agent (owner decision 2026-12-19, design agent-pipeline-v1 section 15.1; Claude and Codex have the same rights, group signals-pipeline-operator): the nine signals.* tools (profile.propose creates a draft only; the owner activates it), and since owner decision 2026-12-20 search_plan.get, search_plan.propose_variant (the code promotes or rolls back), entities.get and enrichment.request (inside the enrichment budget) and read-only Apify discovery (search-actors, fetch-actor-details on the token-less gateway apify-t-pilot); prefixed names only; no Apify run tool, no other connector"
   },
   {
     "id": "t-pilot.signals-agent-codex",
@@ -216,6 +220,10 @@
       "tools.invoke.signals-t-pilot-signals-cards-query",
       "tools.invoke.signals-t-pilot-signals-stats-get",
       "tools.invoke.signals-t-pilot-signals-profile-propose",
+      "tools.invoke.signals-t-pilot-signals-search-plan-get",
+      "tools.invoke.signals-t-pilot-signals-search-plan-propose-variant",
+      "tools.invoke.signals-t-pilot-signals-entities-get",
+      "tools.invoke.signals-t-pilot-signals-enrichment-request",
       "tools.invoke.apify-t-pilot-search-actors",
       "tools.invoke.apify-t-pilot-fetch-actor-details"
     ],
@@ -225,7 +233,7 @@
     "resource_ids": [
       "*"
     ],
-    "reason": "Signals pipeline agent (owner decision 2026-12-19, design agent-pipeline-v1 section 15.1; Claude and Codex have the same rights, group signals-pipeline-operator): the nine signals.* tools (profile.propose creates a draft only; the owner activates it) and read-only Apify discovery (search-actors, fetch-actor-details on the token-less gateway apify-t-pilot); prefixed names only; no Apify run tool, no other connector"
+    "reason": "Signals pipeline agent (owner decision 2026-12-19, design agent-pipeline-v1 section 15.1; Claude and Codex have the same rights, group signals-pipeline-operator): the nine signals.* tools (profile.propose creates a draft only; the owner activates it), and since owner decision 2026-12-20 search_plan.get, search_plan.propose_variant (the code promotes or rolls back), entities.get and enrichment.request (inside the enrichment budget) and read-only Apify discovery (search-actors, fetch-actor-details on the token-less gateway apify-t-pilot); prefixed names only; no Apify run tool, no other connector"
   },
   {
     "id": "t-pilot.signals-service",

@@ -278,8 +278,10 @@ SIGNALS_READ = {
     "signals.pipeline.status", "signals.sources.list", "signals.profile.get", "signals.cards.query",
     "signals.stats.get",
 }  # fmt: skip
-SIGNALS_OPERATOR = SIGNALS_READ | {
+SIGNALS_OPERATOR_READ = {"signals.search_plan.get", "signals.entities.get"}  # operators only (2026-12-20)
+SIGNALS_OPERATOR = SIGNALS_READ | SIGNALS_OPERATOR_READ | {
     "signals.lease.acquire", "signals.lease.release", "signals.pipeline.set", "signals.profile.propose",
+    "signals.search_plan.propose_variant", "signals.enrichment.request",
 }  # fmt: skip
 APIFY_DISCOVERY = {"search-actors", "fetch-actor-details"}
 APIFY_RUNS = {"call-actor", "get-actor-run", "get-actor-run-list", "get-dataset-items", "abort-actor-run"}
@@ -374,9 +376,11 @@ def test_the_setup_passes_the_apify_token_as_a_reference_only_on_the_switch(monk
 def test_the_signals_manifest_is_the_module_copy() -> None:
     manifest = yaml.safe_load((JOB.parent / "manifests/signals/gxg-manifest.yaml").read_text("utf-8"))
     assert manifest["connector"] == "signals"
-    assert {t["name"] for t in manifest["tools"]} == SIGNALS_OPERATOR
+    # profile.propose_activation is an effect the owner approves; no agent is granted it.
+    assert {t["name"] for t in manifest["tools"]} == SIGNALS_OPERATOR | {"signals.profile.propose_activation"}
     reads = {t["name"] for t in manifest["tools"] if t["effect_class"] == "read"}
-    assert reads == SIGNALS_READ  # exactly what the marketer gets; every other tool is write_reversible
-    assert {t["action"] for t in manifest["tools"] if t["effect_class"] != "read"} == {"write"}
+    assert reads == SIGNALS_READ | SIGNALS_OPERATOR_READ  # the marketer gets SIGNALS_READ; the rest are writes
+    assert {t["action"] for t in manifest["tools"] if t["effect_class"] == "write_reversible"} == {"write"}
+    assert {t["name"] for t in manifest["tools"] if t["effect_class"] == "high_risk"} == {"signals.profile.propose_activation"}
     for t in manifest["tools"]:
         assert (JOB.parent / "manifests/signals" / t["input_schema"]).is_file()

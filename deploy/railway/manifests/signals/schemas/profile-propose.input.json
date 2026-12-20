@@ -2,6 +2,47 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "properties": {
+    "profile": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,39}$"
+    },
+    "exclusions": {
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "text_any",
+              "author_any",
+              "link_domain"
+            ]
+          },
+          "values": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "values"
+        ],
+        "additionalProperties": false
+      }
+    },
     "text": {
       "type": "string",
       "minLength": 1,
@@ -24,6 +65,7 @@
     }
   },
   "required": [
+    "profile",
     "text",
     "reason",
     "idempotency_key"
