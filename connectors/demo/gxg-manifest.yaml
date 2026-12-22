@@ -3,6 +3,11 @@
 connector: demo
 version: 0.1.0
 contract: gxg-mcp-connector/v1
+card:
+  title: "Демо"
+  summary: "Эталонный коннектор для тестов: доски, заметки и демо-сообщение через согласование."
+  data: "Тестовые данные без реальных клиентов."
+  status: "pilot"
 tools:
   - name: demo.boards.list
     version: 1.0.0

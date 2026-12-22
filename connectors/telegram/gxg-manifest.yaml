@@ -3,6 +3,11 @@
 connector: telegram
 version: 0.1.0
 contract: gxg-mcp-connector/v1
+card:
+  title: "Телеграм (старый коннектор)"
+  summary: "Чтение архива разрешённых чатов; заменён самим сервисом Telegram по ADR-0005."
+  data: "Сообщения разрешённых чатов из архива telegram_archive."
+  status: "retired"
 tools:
   - name: telegram.messages.search
     version: 1.0.0

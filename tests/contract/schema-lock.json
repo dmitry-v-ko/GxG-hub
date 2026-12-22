@@ -190,7 +190,7 @@
       }
     },
     "gxg-manifest.schema.json": {
-      "normative_sha256": "a7c1aebdad8c1b29bc9a0e705ecb843cb4fcab414890c3e86e750985e325e1bb",
+      "normative_sha256": "7f803b669dbbe0f6384ba9b673f07b7999e16593d478858099b039b0b8bf9c62",
       "required": {
         "/": [
           "connector",
@@ -204,6 +204,12 @@
         ],
         "/allOf/0/then/properties/tools/items/not": [
           "executes_via"
+        ],
+        "/properties/card": [
+          "data",
+          "status",
+          "summary",
+          "title"
         ],
         "/properties/tools/items": [
           "action",

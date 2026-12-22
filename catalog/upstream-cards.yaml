@@ -1,0 +1,24 @@
+# Catalog cards of the gateways that have no gxg-manifest.yaml in this repository (docs/specs/catalog-v1.md, CAT-01).
+# Key: the gateway prefix, the part of the gateway name before `-<tenant>` (CAT-02). A server moves out of this file
+# when it gets a manifest. Fields as `card` in schemas/gxg-manifest.schema.json; tests/deploy/test_catalog_cards.py
+# checks them and that every gateway the Hub registers has a card.
+approval:
+  title: "Согласования"
+  summary: "Агент предлагает действие с последствиями и узнаёт его статус; исполняет только сам Hub после одобрения человеком."
+  data: "Предложения действий (intents), их статусы и решения людей в Approval Service."
+  status: "active"
+apify:
+  title: "Apify: поиск акторов"
+  summary: "Поиск и описание акторов Apify и чтение документации Apify; запусков нет и ключ Apify не нужен."
+  data: "Публичный каталог акторов и документация Apify."
+  status: "pilot"
+apify-signals:
+  title: "Apify: запуски для сигналов"
+  summary: "Платные запуски акторов Apify для модуля Signals: запуск, статус, результаты, остановка; только сам модуль."
+  data: "Запуски акторов и их наборы данных в аккаунте Apify владельца."
+  status: "pilot"
+gmail:
+  title: "Gmail"
+  summary: "Поиск и чтение почты владельца; без отправки, черновиков, ярлыков и удаления."
+  data: "Письма и ярлыки почтового ящика владельца (доступ gmail.readonly)."
+  status: "pilot"

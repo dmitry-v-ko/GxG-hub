@@ -2,6 +2,12 @@
   "connector": "creative",
   "version": "1.0.0",
   "contract": "gxg-mcp-connector/v1",
+  "card": {
+    "title": "Креативы",
+    "summary": "Рисует и сохраняет рекламный креатив по брифу и профилю бренда.",
+    "data": "Готовые креативы в хранилище движка креативов, логотипы и шрифты профиля.",
+    "status": "active"
+  },
   "tools": [
     {
       "name": "creative.image.render", "version": "1.0.0", "title": "Render and store an ad creative",

@@ -8,6 +8,11 @@
 connector: signals
 version: 0.1.0
 contract: gxg-mcp-connector/v1
+card:
+  title: "Сигналы"
+  summary: "Поиск сигналов о клиентах: источники, профили оценки, найденные карточки и статистика; смена активного профиля только после одобрения."
+  data: "Источники, профили оценки, карточки сигналов и сущностей модуля Signals."
+  status: "active"
 tools:
   - name: signals.pipeline.status
     version: 1.0.0
