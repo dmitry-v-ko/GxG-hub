@@ -39,15 +39,12 @@ one place:
 | D1 | Who needs to find their way | The owner, clients (their own tenant only), agents. **No staff role for now.** |
 | D2 | Grouping | **Domain first, then client** (KB → t-pilot, client X …). |
 | D3 | Where a person looks | **One page in the Hub UI**, generated from Git files. |
-| D4 | Who approves a new server or a new right | **Only the owner**, always. |
-| D5 | Client view | Sees own servers and what own agents can do; can press **"Request access"**; the owner decides. |
+| D4 | Who approves a new server or a new right | **As the current Hub documents say**: a widening is confirmed by an approver of the tenant ([HA-06/HA-07](hub-admin-v1.md)); the operator is not an approver by default ([TEN-05](target-platform-v1.md)). Today the owner is the only approver of `t-pilot`. |
+| D5 | Client view | Sees own servers and what own agents can do; can press **"Request access"**; an approver of the tenant decides (D4). |
 | D6 | Paths outside the Hub | **Everything goes through the Hub.** Bypass paths are listed and closed one by one. |
 
-D4 is stricter than [HA-06/HA-07](hub-admin-v1.md) and
-[TEN-05](target-platform-v1.md), which let a tenant's approver confirm a
-widening. Under D4 every widening (new server, new grant, new group member,
-enabled extension) is confirmed by the owner, whatever the tenant. Those
-documents are updated in the same change that implements CAT-09.
+D4 changes nothing in the approval rules: the catalog only shows requests and
+sends them down the existing path.
 
 ## 3. Where each fact lives
 
@@ -73,9 +70,12 @@ in its panel is drift (CAT-04).
   - `data` — what data it touches (`"статьи и черновики базы знаний"`);
   - `status` — `active`, `pilot` or `retired`.
   The domain is the existing `connector` field. The highest risk is computed
-  from the tools' `effect_class`, not written by hand. Upstream servers
-  (Apify, Gmail) get the same card through their MCC-12 markup. CI rejects a
-  manifest without a card.
+  from the tools' `effect_class`, not written by hand. Servers that have no
+  manifest in this repository yet (the Approval MCP, the Apify and Gmail
+  upstreams) keep their card in `policies/platform/upstream-cards.yaml`, keyed
+  by the gateway prefix, until they get a manifest. Manifests copied here from
+  a service repository keep their card when they are copied again. CI rejects
+  a deployed manifest without a card and a gateway prefix without a card.
 - **CAT-02. Names.** Gateway `<domain>-<tenant>`; virtual server
   `vs-<domain>-<tenant>[-<agent>]`. These are today's names; CI checks them
   against the tenant files and rejects anything else.
@@ -108,18 +108,19 @@ in its panel is drift (CAT-04).
   limited to its tenant (TEN-01 team scope), without other tenants' names,
   counts or drift. A **"Request access"** button creates an access request:
   agent, domain, actions, free-text reason. The request is not a grant; it
-  appears in the owner's queue (CAT-09). The client never changes anything.
+  goes to the tenant's approvers (CAT-09). The client never changes anything.
 - **CAT-08. Bypass list.** `policies/platform/bypass.yaml` lists every known
   path where an agent reaches data without the Hub: who, what, where, since
   when, plan to close, and the spec that closes it. Initial entries:
   `kb-access` public read entry (voice assistant) and Hermes → `kb-access`
   (closed by [hermes-kb-via-hub](hermes-kb-via-hub.md)). A new bypass needs
   the owner's yes and an entry here first.
-- **CAT-09. Owner approves every widening (D4).** New server, new grant, new
-  group member, enabled extension and every client access request go to one
-  queue; only the owner can confirm, through the existing bot button
-  ([HA-07](hub-admin-v1.md)). Narrowing (revoke, disable, expire) stays
-  immediate (HA-05).
+- **CAT-09. Widening follows the existing rules (D4).** A new grant, group
+  member or enabled extension, and every client access request, are confirmed
+  as [HA-06/HA-07](hub-admin-v1.md) say: by an approver of the tenant, through
+  the existing bot button, never by the requesting client's own token. Rights
+  outside `hub-admin` (HA-08: `pii`, write and `propose`, roles, new agents,
+  new servers) keep the manual PR path. Narrowing stays immediate (HA-05).
 - **CAT-10. Agents find the right server.** An agent still sees only its own
   virtual servers (TEN-01). Their descriptions carry the card `summary`, so
   the model can choose by task. When an agent passes ~30–50 tools,
@@ -154,7 +155,7 @@ that touches a running system.
 | AC-CAT-04 | A tag edited by hand in the panel is reported and restored by the next sync |
 | AC-CAT-05 | For any agent the catalog lists exactly the grants of its tenant file, with reason and expiry |
 | AC-CAT-06 | A client sees only its tenant on `/catalog`; another tenant's domain returns nothing |
-| AC-CAT-07 | "Request access" creates no grant until the owner confirms in the bot |
+| AC-CAT-07 | "Request access" creates no grant until an approver of the tenant confirms in the bot |
 | AC-CAT-08 | Every bypass in `bypass.yaml` shows as a red mark on its domain |
 
 ## 7. Not in scope
