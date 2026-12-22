@@ -50,6 +50,7 @@ uv run gxg-policy validate policies/
 uv run gxg-policy lint policies/
 uv run gxg-policy validate policies/pilot  # the pilot's own root (M13)
 uv run gxg-policy lint policies/pilot
+uv run python scripts/deploy/catalog_drift.py --names  # catalog-v1 CAT-02: gateway and agent names
 bash scripts/ci/bundle_smoke.sh
 connectors/demo/docker_smoke.sh  # needs a Docker daemon; extra build flags: DOCKER_BUILD_FLAGS
 stand/run.sh  # M5 + M11 dev stand end to end (needs a Docker daemon); extra build flags: DOCKER_BUILD_FLAGS

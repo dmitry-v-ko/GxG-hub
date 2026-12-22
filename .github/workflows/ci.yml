@@ -262,6 +262,7 @@ jobs:
       - run: uv run gxg-policy lint policies/
       - run: uv run gxg-policy validate policies/pilot
       - run: uv run gxg-policy lint policies/pilot
+      - run: uv run python scripts/deploy/catalog_drift.py --names
       - name: Build twice with a throw-away key, compare, verify
         run: bash scripts/ci/bundle_smoke.sh
 

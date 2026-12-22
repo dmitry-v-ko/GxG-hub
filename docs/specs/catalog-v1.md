@@ -19,9 +19,11 @@ one place:
 
 - 9 gateways, 79 tools: **0 tags and 0 descriptions** on any of them. Only
   names carry meaning.
-- 19 virtual servers in the DB, 13 shown in the UI to the operator account;
-  `vs-kb-t-pilot` and `vs-kb-t-pilot-hermes` are among the hidden ones. Cause
-  not checked (team or visibility scope).
+- 18 virtual servers in the DB, 12 shown in the new UI to the operator account,
+  `vs-kb-t-pilot` and `vs-kb-t-pilot-hermes` among the hidden ones. Cause
+  (checked 2026-12-22): the UI asks `/api/v1/virtual-servers?limit=12` and does
+  not page further; all 18 are in team `t-pilot` with visibility `team`
+  ([drift report](../../reports/catalog-drift-2026-12-22.md)).
 - Rights already live in Git and are good: tenant file
   (`policies/pilot/tenants/t-pilot.yaml`: connections with `domain`, agents,
   grants with `reason` and `expires_at`) and connector manifests
@@ -88,7 +90,8 @@ in its panel is drift (CAT-04).
   `tenant:<t>`, `agent:<a>` (virtual servers), `risk:<effect_class>`,
   `status:<status>`. VERIFY on the pinned ContextForge version: tag filter in
   `/v1/servers`, `/v1/tools` and the admin UI.
-- **CAT-04. Drift.** The sync step compares ContextForge with Git and reports
+- **CAT-04. Drift.** Read-only part: `scripts/deploy/catalog_drift.py`
+  (`--names` in CI, `--print-sql` and `--live` for the live report). The sync step compares ContextForge with Git and reports
   every difference (extra server, missing server, hand-edited tag or
   description, visibility other than `team`). It overwrites tags and
   descriptions, and only reports servers and visibility; it never creates or
