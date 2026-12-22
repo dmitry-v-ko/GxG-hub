@@ -107,3 +107,11 @@ def test_main_on_a_saved_state(tmp_path: Any, capsys: pytest.CaptureFixture[str]
 
 def test_an_unreadable_live_state_exits_2(tmp_path: Any) -> None:
     assert cd.main(["--live", str(tmp_path / "absent.json")]) == 2
+
+
+def test_print_sql_is_one_read_only_select(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cd.main(["--print-sql"]) == 0
+    sql = capsys.readouterr().out.lower()
+    assert sql.startswith("select") and sql.count(";") == 1
+    for word in ("insert", "update", "delete", "drop", "alter", "create", "grant", "truncate"):
+        assert f"{word} " not in sql

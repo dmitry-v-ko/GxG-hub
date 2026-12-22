@@ -91,7 +91,7 @@ in its panel is drift (CAT-04).
   `status:<status>`. VERIFY on the pinned ContextForge version: tag filter in
   `/v1/servers`, `/v1/tools` and the admin UI.
 - **CAT-04. Drift.** Read-only part: `scripts/deploy/catalog_drift.py`
-  (`--names` in CI, `--ssh <host>` for the live report). The sync step compares ContextForge with Git and reports
+  (`--names` in CI, `--print-sql` and `--live` for the live report). The sync step compares ContextForge with Git and reports
   every difference (extra server, missing server, hand-edited tag or
   description, visibility other than `team`). It overwrites tags and
   descriptions, and only reports servers and visibility; it never creates or

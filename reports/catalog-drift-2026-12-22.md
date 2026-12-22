@@ -5,7 +5,8 @@ read-only part of CAT-04) against the live Hub on `hermes-eu-01`, tenant `t-pilo
 `hub-contextforge-db-1`; nothing was written.
 
 ```text
-uv run python scripts/deploy/catalog_drift.py --ssh root@217.217.235.160
+uv run python scripts/deploy/catalog_drift.py --print-sql | ssh root@217.217.235.160 '<psql in hub-contextforge-db-1>' > live.json
+uv run python scripts/deploy/catalog_drift.py --live live.json
 live: 9 gateways, 18 virtual servers
 without description or tags (until the sync, CAT-03): 27 of 27
 0 finding(s)

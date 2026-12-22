@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
-"""Name check and drift report of the Hub catalog (docs/specs/catalog-v1.md, CAT-02 and the read-only part of CAT-04).
+r"""Name check and drift report of the Hub catalog (docs/specs/catalog-v1.md, CAT-02 and the read-only part of CAT-04).
 
 Compares what Git says the Hub registers for a tenant with what ContextForge holds, and prints one line per finding.
 It never writes to ContextForge.
 
-    uv run python scripts/deploy/catalog_drift.py --names                  # CAT-02 on Git alone (CI)
-    uv run python scripts/deploy/catalog_drift.py --ssh root@217.217.235.160   # live report, read-only SQL
-    uv run python scripts/deploy/catalog_drift.py --live state.json        # report on a saved live state
+    uv run python scripts/deploy/catalog_drift.py --names          # CAT-02 on Git alone (CI)
+    uv run python scripts/deploy/catalog_drift.py --print-sql      # the one read-only SELECT of the live state
+    uv run python scripts/deploy/catalog_drift.py --live live.json # report on the live state
+
+The live state comes from that SELECT, run by the operator on the server (the script itself opens no connection):
+
+    uv run python scripts/deploy/catalog_drift.py --print-sql | ssh root@217.217.235.160 \
+      'docker exec -i hub-contextforge-db-1 sh -c "psql -U \${POSTGRES_USER:-postgres} -d \${POSTGRES_DB:-postgres} -At"' \
+      > live.json
 
 Exit code: 0 no finding, 1 findings, 2 usage or read error.
 """
@@ -17,7 +23,6 @@ import argparse
 import ast
 import json
 import re
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,7 +36,6 @@ SETUP = ROOT / "deploy/railway/pilot_agent_job.py"
 HAND_REGISTERED = frozenset({"gmail"})
 # The pilot agent keeps the bare names vs-<prefix>-<tenant> (pilot_agent_job.py SUFFIX).
 BARE_AGENT = "pilot"
-CF_DB = "hub-contextforge-db-1"
 LIVE_SQL = """
 select json_build_object(
   'gateways', (select coalesce(json_agg(json_build_object(
@@ -141,37 +145,26 @@ def without_catalog_data(live: dict[str, Any]) -> list[str]:
     return [i["name"] for i in items if not (i.get("description") or "").strip() or not i.get("tags")]
 
 
-def read_live_ssh(host: str) -> dict[str, Any]:
-    """The live state by one read-only SELECT inside the ContextForge database container on the server."""
-    psql = 'psql -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-postgres}" -At -v ON_ERROR_STOP=1'
-    cmd = ["ssh", "-o", "BatchMode=yes", host, f"docker exec -i {CF_DB} sh -c '{psql}'"]
-    done = subprocess.run(cmd, input=LIVE_SQL, capture_output=True, text=True, timeout=60, check=False)  # noqa: S603
-    if done.returncode != 0:
-        raise RuntimeError(done.stderr.strip() or f"ssh exited {done.returncode}")
-    state: dict[str, Any] = json.loads(done.stdout)
-    return state
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--tenant", default="t-pilot")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--names", action="store_true", help="CAT-02 on Git alone")
-    source.add_argument("--ssh", metavar="HOST", help="read the live state over ssh (read-only)")
-    source.add_argument("--live", type=Path, metavar="JSON", help="a saved live state")
-    parser.add_argument("--save", type=Path, metavar="JSON", help="also write the live state read over ssh")
+    source.add_argument("--print-sql", action="store_true", help="print the read-only SELECT of the live state")
+    source.add_argument("--live", type=Path, metavar="JSON", help="the live state, the output of that SELECT")
     args = parser.parse_args(argv)
+    if args.print_sql:
+        print(LIVE_SQL.strip())
+        return 0
 
     prefixes, agents = gateway_prefixes(), tenant_agents(args.tenant)
     findings = check_names(args.tenant, prefixes, agents)
     if not args.names:
         try:
-            live = read_live_ssh(args.ssh) if args.ssh else json.loads(args.live.read_text(encoding="utf-8"))
-        except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
+            live = json.loads(args.live.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
             print(f"catalog_drift: cannot read the live state: {exc}", file=sys.stderr)
             return 2
-        if args.save:
-            args.save.write_text(json.dumps(live, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         findings += drift(live, args.tenant, prefixes, agents)
         print(f"live: {len(live['gateways'])} gateways, {len(live['servers'])} virtual servers")
         bare = without_catalog_data(live)
