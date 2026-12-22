@@ -9,23 +9,17 @@ import pytest
 import yaml
 from jsonschema import Draft202012Validator
 
+from scripts.deploy import catalog_drift as cd
+
 ROOT = Path(__file__).resolve().parents[2]
 CARD = Draft202012Validator(json.loads((ROOT / "schemas/gxg-manifest.schema.json").read_text())["properties"]["card"])
 DEPLOYED = sorted((ROOT / "deploy/railway/manifests").glob("*/gxg-manifest.yaml"))
 CONNECTORS = sorted((ROOT / "connectors").glob("*/gxg-manifest.yaml"))
 UPSTREAM = yaml.safe_load((ROOT / "catalog/upstream-cards.yaml").read_text(encoding="utf-8"))
-# Registered by hand in the operator UI, not by pilot_agent_job.py (docs/runbooks/gmail-hermes.md).
-HAND_REGISTERED = {"gmail"}
 
 
 def load(path: Path) -> Any:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
-
-
-def registered_prefixes() -> set[str]:
-    """Gateway prefixes that setup registers: the f"<prefix>-{TENANT}" names in pilot_agent_job.py (CAT-02)."""
-    text = (ROOT / "deploy/railway/pilot_agent_job.py").read_text(encoding="utf-8")
-    return set(re.findall(r'f"([a-z][a-z0-9-]*)-\{TENANT\}"', text)) | HAND_REGISTERED
 
 
 @pytest.mark.parametrize("path", DEPLOYED + CONNECTORS, ids=lambda p: str(p.relative_to(ROOT)))
@@ -44,7 +38,7 @@ def test_upstream_cards_are_valid(prefix: str) -> None:
 def test_every_registered_gateway_has_a_card() -> None:
     with_manifest = {load(p)["connector"] for p in DEPLOYED}
     assert not with_manifest & set(UPSTREAM), "a server with a manifest keeps its card there, not in upstream-cards"
-    prefixes = registered_prefixes()
+    prefixes = cd.gateway_prefixes()
     assert {"kb", "telegram", "approval", "apify"} <= prefixes, (
         "pilot_agent_job.py gateway names changed; update the test"
     )
