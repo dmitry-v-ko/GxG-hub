@@ -37,8 +37,8 @@
     "channel_context": {
       "type": "object", "additionalProperties": false,
       "properties": {
-        "source": { "type": "string", "pattern": "^[\\p{L}\\p{N} _.|:-]{1,100}$", "maxLength": 100 },
-        "medium": { "type": "string", "pattern": "^[\\p{L}\\p{N} _.|:-]{1,100}$", "maxLength": 100 }
+        "source": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "medium": { "type": "string", "minLength": 1, "maxLength": 100 }
       }
     },
     "client_ref": { "$ref": "#/$defs/slug" },
