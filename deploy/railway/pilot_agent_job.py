@@ -154,6 +154,8 @@ AGENT_ALLOWED = {  # other agents of the tenant: their own tool sets (owner deci
     },
     # The creatives engine itself (agent:t-pilot:creative-engine): reads its client profile from gxg-files, read tools
     # only; the grant files-creative-engine-read limits it to the space profile-reverse. No upload, share or propose.
+    # Oscar, the owner's voice bot (owner 2026-12-22): KB search and read through its own virtual server, nothing else.
+    "oscar": {"kb.documents.search", "kb.documents.get", "kb.context.get"},
     "creative-engine": {"files.objects.list", "files.objects.search", "files.objects.get"},
     # Signals pipeline agents (section 15.1): Claude and Codex, the same tools; Apify discovery is read-only and comes from
     # the token-less gateway apify-<tenant>; never an Apify run tool (those belong to the module itself).

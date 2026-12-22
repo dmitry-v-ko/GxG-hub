@@ -29,6 +29,7 @@ principals:
     - id: agent:t-pilot:signals  # Signals (gxg_agents_v2): participants collection, owner decision 2026-11-29
     - id: agent:t-pilot:hermes  # Hermes (VDS hermes-eu-01): Telegram read + propose, KB read (owner 2026-12-01/02) + KB propose (card 50, 2026-12-11)
     - id: agent:t-pilot:marketer  # Hermes' working profile `marketer`: reVerse bundles only (owner 2026-12-19)
+    - id: agent:t-pilot:oscar  # Oscar, the owner's voice bot (Mastra meeting voice): KB read only (owner 2026-12-22)
     - id: agent:t-pilot:creative-engine  # the creatives engine itself: reads the reverse profile (logo, fonts), nothing else
     # Signals module (docs/specs/signals-module/agent-pipeline-v1.md, sections 5 and 15.1): two pipeline agents with the same
     # rights (group signals-pipeline-operator) so the audit shows which one acted, and the module's own principal that
@@ -97,7 +98,7 @@ grants:
     reason: "Hermes: messages to the owner's chats; the two own chats without a human, at most 30 per hour, «Serbia IT Jobs» after a human (approval policy, owner 2026-12-02, 2026-12-19)"
   # KB (M6): read-only collections of the Supabase KB visible to the role gxg_kb_reader; no write, no propose.
   - id: kb-pilot-read
-    subjects: [agent:t-pilot:pilot, agent:t-pilot:hermes]
+    subjects: [agent:t-pilot:pilot, agent:t-pilot:hermes, agent:t-pilot:oscar]
     actions: [read]
     resources:
       - kb:kb-pilot/collection/tool
@@ -105,7 +106,7 @@ grants:
       - kb:kb-pilot/collection/insight
       - kb:kb-pilot/collection/growth_hack
     expires_at: "2027-12-01T00:00:00Z"
-    reason: "Pilot M13: KB read for the pilot agent (owner decision 2026-11-25) and Hermes (2026-12-02)"
+    reason: "Pilot M13: KB read for the pilot agent (owner decision 2026-11-25), Hermes (2026-12-02) and Oscar (2026-12-22)"
   # KB writes (card 50, owner decision 2026-12-11, option B): Hermes proposes new and changed documents in the six
   # active collections its kb-add skill creates; write_reversible, so Approval decides not_required (no human).
   # No publish, no delete (the writer role refuses both).

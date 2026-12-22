@@ -71,6 +71,7 @@ services:
       SIGNALS_AGENT_TOKEN: {gen: owner, as28: agent_token}  # agent:t-pilot:signals (GXG_AGENT=signals setup)
       HERMES_AGENT_TOKEN: {gen: owner, as28: agent_token}  # agent:t-pilot:hermes (GXG_AGENT=hermes setup)
       MARKETER_AGENT_TOKEN: {gen: owner, as28: agent_token}  # agent:t-pilot:marketer (GXG_AGENT=marketer setup)
+      OSCAR_AGENT_TOKEN: {gen: owner, as28: agent_token}  # agent:t-pilot:oscar (GXG_AGENT=oscar setup)
       CREATIVE_ENGINE_AGENT_TOKEN: {gen: owner, as28: agent_token}  # agent:t-pilot:creative-engine (GXG_AGENT=creative-engine setup)
       SIGNALS_AGENT_CLAUDE_AGENT_TOKEN: {gen: owner, as28: agent_token}  # agent:t-pilot:signals-agent-claude
       SIGNALS_AGENT_CODEX_AGENT_TOKEN: {gen: owner, as28: agent_token}  # agent:t-pilot:signals-agent-codex
@@ -82,7 +83,7 @@ services:
     # APIFY_SIGNALS_TOKEN (set by the owner only after the yes to the paid probe, never before): the Apify token of the
     # gateway apify-signals-<tenant>; pilot_agent.py setup with GXG_APIFY_SIGNALS=1 passes it as a reference.
     owner_env: [PILOT_AGENT_IDS, SIGNALS_AGENT_IDS, HERMES_AGENT_IDS, MARKETER_AGENT_IDS, CREATIVE_ENGINE_AGENT_IDS,
-                SIGNALS_AGENT_CLAUDE_AGENT_IDS, SIGNALS_AGENT_CODEX_AGENT_IDS, SIGNALS_SERVICE_AGENT_IDS]
+                SIGNALS_AGENT_CLAUDE_AGENT_IDS, SIGNALS_AGENT_CODEX_AGENT_IDS, SIGNALS_SERVICE_AGENT_IDS, OSCAR_AGENT_IDS]
 
   # ---------------------------------------------------------------- ContextForge (entry: tag:gateway)
   contextforge:

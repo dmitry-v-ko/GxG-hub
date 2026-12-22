@@ -384,3 +384,18 @@ def test_the_signals_manifest_is_the_module_copy() -> None:
     assert {t["name"] for t in manifest["tools"] if t["effect_class"] == "high_risk"} == {"signals.profile.propose_activation"}
     for t in manifest["tools"]:
         assert (JOB.parent / "manifests/signals" / t["input_schema"]).is_file()
+
+
+def test_oscar_gets_only_kb_search_and_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GXG_AGENT", "oscar")
+    job = load_job()
+    found = vars(job)
+    allowed, suffix, email = found["ALLOWED"], found["SUFFIX"], found["EMAIL"]
+    tools = {"kb.documents.search", "kb.documents.get", "kb.context.get"}
+    assert allowed == tools and suffix == "-oscar"
+    assert email == "oscar@t-pilot.agents.gxg.example.com"
+    rules = json.loads((JOB.parent / "contextforge/unified_pdp.rules.json").read_text("utf-8"))
+    oscar = next(r for r in rules if r["id"] == "t-pilot.oscar")
+    assert oscar["conditions"] == {"subject.email": email}
+    assert set(oscar["actions"]) == {f"tools.invoke.kb-t-pilot-{t.replace('.', '-')}" for t in tools}
+    assert not [a for a in oscar["actions"] if "propose" in a]  # read only: no KB writes
