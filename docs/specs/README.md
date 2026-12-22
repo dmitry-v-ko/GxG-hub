@@ -21,6 +21,7 @@
 | [Исполнитель скриптов](script-executor-v1.md) | Контракт исполнителя скриптов (code mode), в вехи пока не входит |
 | [Общее файловое хранилище](file-storage-v1.md) (предложение) | Фасад в Hub и только входящие пути в хранилище, общий диск VDS, права, байтовые билеты, резервная копия и перенос файлов |
 | [Управление доступами (`hub-admin`)](hub-admin-v1.md) | Как оператор меняет доступы из Claude или Codex без UI: три tools, сужение сразу, расширение с кнопкой в боте |
+| [Hub catalog](catalog-v1.md) (proposed) | How a person finds their way among hundreds of servers: connector cards, generated tags, rights table, one catalog page, client view with access requests, bypass list |
 | [Conformance Matrix](conformance-matrix-v1.md) | Какие тесты должны пройти, прежде чем что-то включать |
 | [Roadmap](roadmap-v1.md) | Этапы, PoC, критерии GO/NO-GO, порядок миграции |
 | [Mastra v2 decomposition decision](../decisions/2026-12-10-mastra-v2-decomposition.md) | Owner decisions of 2026-12-10: module targets, hosts, extraction order and cutover gates |
