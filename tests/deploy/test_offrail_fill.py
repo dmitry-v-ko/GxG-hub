@@ -34,27 +34,43 @@ def connectors(root: Path) -> dict[str, str]:
     return next(p for p in doc["plugins"] if p["name"] == "GxgIdentity")["config"]["connectors"]
 
 
+# The values filled at the hermes-eu-01 rollout (public keys of step 3a, gateway ids of step 6).
+FILLED = {
+    "landing_key": "ed25519:NBj-tUpP7VrjQXE00GgS_61yQKYNK8XuyT3Apwzy2Hg",
+    "creative_key": "ed25519:RbENt5woe08y9Zsno-b3OZhjR5GoNBkgt7yzrqdLIiw",
+    "landing_gateway": "5fae62e961bc4593991fd90857f60ef6",
+    "creative_gateway": "7830acea941d459dac3d302d71303e05",
+}
+
+
 def copy(tmp: Path) -> Path:
+    """A copy of the repository files with the rollout values turned back into markers, as before the fill."""
     for rel in ("policies", "deploy/railway/contextforge", "deploy/railway/manifests"):
         shutil.copytree(ROOT / rel, tmp / rel)
+    for name, (path, marker, _) in of.MARKERS.items():
+        target = tmp / path.relative_to(ROOT)
+        text = target.read_text("utf-8")
+        assert text.count(FILLED[name]) == 1
+        target.write_text(text.replace(FILLED[name], marker), "utf-8")
     return tmp
 
 
-def test_engines_execute_on_their_edge_names_and_wait_for_rollout_keys() -> None:
+def test_engines_execute_on_their_edge_names_with_the_filled_keys() -> None:
     reg = registry(ROOT)
     assert reg["landing"]["internal_url"] == "https://landing-engine.railway.internal:8081"
     assert reg["creative"]["internal_url"] == "https://creative-engine.railway.internal:8081"
     for sid, name in (("landing", "landing_key"), ("creative", "creative_key")):
-        assert reg[sid]["public_keys"] == [of.MARKERS[name][1]]  # no private key exists for a marker
+        assert reg[sid]["public_keys"] == [FILLED[name]]
         assert reg[sid]["tenants"] == ["t-pilot"] and reg[sid]["kind"] == "connector"
     assert set(pb.OFF_RAILWAY) == {"landing", "creative"}
 
 
 def test_identity_map_names_each_new_gateway_once() -> None:
     audiences = connectors(ROOT)
-    assert audiences[of.MARKERS["landing_gateway"][1]] == "landing"
-    assert audiences[of.MARKERS["creative_gateway"][1]] == "creative"
-    assert sorted(audiences.values()) == ["approval-mcp", "creative", "kb", "landing", "telegram"]
+    assert audiences[FILLED["landing_gateway"]] == "landing"
+    assert audiences[FILLED["creative_gateway"]] == "creative"
+    assert not any("ROLLOUT" in k for k in audiences)
+    assert sorted(audiences.values()) == ["approval-mcp", "creative", "kb", "landing", "signals", "telegram"]
 
 
 def test_fill_writes_the_rollout_values_once_and_the_bundle_builds(tmp_path: Path) -> None:

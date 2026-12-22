@@ -28,11 +28,11 @@ services:
   # exists, so no landing or creative proposal can be made or executed).
   - id: landing
     kind: connector
-    public_keys: [ed25519:ROLLOUT_landing_service_public_key_from_vds]  # filled at the rollout (offrail_fill.py)
+    public_keys: [ed25519:NBj-tUpP7VrjQXE00GgS_61yQKYNK8XuyT3Apwzy2Hg]  # filled at the rollout (offrail_fill.py)
     tenants: [t-pilot]
     internal_url: https://landing-engine.railway.internal:8081
   - id: creative
     kind: connector
-    public_keys: [ed25519:ROLLOUT_creative_service_public_key_fromvds]  # filled at the rollout (offrail_fill.py)
+    public_keys: [ed25519:RbENt5woe08y9Zsno-b3OZhjR5GoNBkgt7yzrqdLIiw]  # filled at the rollout (offrail_fill.py)
     tenants: [t-pilot]
     internal_url: https://creative-engine.railway.internal:8081
