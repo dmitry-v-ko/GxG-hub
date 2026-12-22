@@ -2,6 +2,12 @@
   "connector": "landing",
   "version": "1.0.0",
   "contract": "gxg-mcp-connector/v1",
+  "card": {
+    "title": "Лендинги",
+    "summary": "Каталог лендингов, связки лендинг + креатив, гипотезы и метрики показов; публикация лендинга только после одобрения.",
+    "data": "Лендинги на Vercel, таблица связок и гипотез, метрики PostHog.",
+    "status": "active"
+  },
   "tools": [
     {
       "name": "landing.catalog.list", "version": "1.0.0", "title": "List landing catalogue",

@@ -3,6 +3,11 @@
 connector: {{ name }}
 version: 0.1.0
 contract: gxg-mcp-connector/v1
+card:  # Hub catalog card (docs/specs/catalog-v1.md, CAT-01): rewrite it for the real domain
+  title: "{{ name }}"
+  summary: "Example domain: search and read items."
+  data: "Example items of the {{ name }} backend."
+  status: "pilot"
 tools:
   - name: {{ name }}.items.search
     version: 1.0.0

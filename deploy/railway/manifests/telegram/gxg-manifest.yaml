@@ -3,6 +3,11 @@
 connector: telegram
 version: 0.1.0
 contract: gxg-mcp-connector/v1
+card:
+  title: "Телеграм"
+  summary: "Поиск и чтение сообщений в разрешённых чатах; отправку сообщения агент только предлагает, отправляет человек после одобрения."
+  data: "Сообщения разрешённых чатов Telegram из архива сервиса gxg-telegram-service."
+  status: "active"
 tools:
   - name: telegram.messages.search
     version: 1.0.0

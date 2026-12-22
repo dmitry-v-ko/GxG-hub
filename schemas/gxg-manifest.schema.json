@@ -26,6 +26,44 @@
         "gxg-upstream-mcp/v1"
       ]
     },
+    "card": {
+      "description": "Catalog card for people (docs/specs/catalog-v1.md, CAT-01): what the server is, what it gives an agent, which data it touches. The risk is computed from the tools' effect_class, not written here.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "summary",
+        "data",
+        "status"
+      ],
+      "properties": {
+        "title": {
+          "description": "Short human name, Russian.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "summary": {
+          "description": "One sentence: what it gives an agent.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "data": {
+          "description": "Which data it reads or changes.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "status": {
+          "enum": [
+            "active",
+            "pilot",
+            "retired"
+          ]
+        }
+      }
+    },
     "tools": {
       "type": "array",
       "minItems": 1,

@@ -56,8 +56,11 @@ One fact, one place. Everything else is generated.
 | What each tool does and its risk | tool entries in `gxg-manifest.yaml` (exist) | ContextForge tools, catalog page |
 | Which client has which connection | `policies/tenants/<tenant>.yaml` `connections` (exists) | gateway `<domain>-<tenant>` in ContextForge |
 | Who may do what, why, until when | `policies/tenants/<tenant>.yaml` `grants` (exists) | signed bundle (exists), rights table (CAT-05) |
-| Paths outside the Hub | `policies/platform/bypass.yaml` (CAT-08) | catalog page, red marks |
+| Paths outside the Hub | `catalog/bypass.yaml` (CAT-08) | catalog page, red marks |
 | Where a service is deployed | Home registry `data/deployments.json` | — (the catalog links to it, does not copy it) |
+
+Catalog files live in `catalog/`, not under `policies/`: the policy tools treat
+every file under `policies/` as a policy and reject anything else.
 
 ContextForge is a **copy for routing**, never a source. A change made by hand
 in its panel is drift (CAT-04).
@@ -72,7 +75,7 @@ in its panel is drift (CAT-04).
   The domain is the existing `connector` field. The highest risk is computed
   from the tools' `effect_class`, not written by hand. Servers that have no
   manifest in this repository yet (the Approval MCP, the Apify and Gmail
-  upstreams) keep their card in `policies/platform/upstream-cards.yaml`, keyed
+  upstreams) keep their card in `catalog/upstream-cards.yaml`, keyed
   by the gateway prefix, until they get a manifest. Manifests copied here from
   a service repository keep their card when they are copied again. CI rejects
   a deployed manifest without a card and a gateway prefix without a card.
@@ -109,7 +112,7 @@ in its panel is drift (CAT-04).
   counts or drift. A **"Request access"** button creates an access request:
   agent, domain, actions, free-text reason. The request is not a grant; it
   goes to the tenant's approvers (CAT-09). The client never changes anything.
-- **CAT-08. Bypass list.** `policies/platform/bypass.yaml` lists every known
+- **CAT-08. Bypass list.** `catalog/bypass.yaml` lists every known
   path where an agent reaches data without the Hub: who, what, where, since
   when, plan to close, and the spec that closes it. Initial entries:
   `kb-access` public read entry (voice assistant) and Hermes → `kb-access`
