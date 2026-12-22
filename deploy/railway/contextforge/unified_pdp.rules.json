@@ -116,6 +116,27 @@
     "reason": "Hermes agent (owner decisions 2026-12-01/02, card 50): Telegram read and message proposal (approved by the owner), effect status and cancel, KB read and KB document proposals; the gateway-prefixed and the original tool names; Gmail read only (owner goal 2026-12-19): search_threads, get_thread, get_message, list_labels of gmail-t-pilot (prefixed names only: a later gateway with the same tool names stays closed) under the scope gmail.readonly, never drafts, labels, trash or filters"
   },
   {
+    "id": "t-pilot.oscar",
+    "roles": [
+      "*"
+    ],
+    "conditions": {
+      "subject.email": "oscar@t-pilot.agents.gxg.example.com"
+    },
+    "actions": [
+      "tools.invoke.kb-t-pilot-kb-documents-search",
+      "tools.invoke.kb-t-pilot-kb-documents-get",
+      "tools.invoke.kb-t-pilot-kb-context-get"
+    ],
+    "resource_types": [
+      "tool"
+    ],
+    "resource_ids": [
+      "*"
+    ],
+    "reason": "Oscar, the owner's voice bot (owner 2026-12-22): KB search and read only, prefixed names only; no propose, no other gateway"
+  },
+  {
     "id": "t-pilot.marketer",
     "roles": [
       "*"
