@@ -381,7 +381,8 @@ def test_the_signals_manifest_is_the_module_copy() -> None:
     reads = {t["name"] for t in manifest["tools"] if t["effect_class"] == "read"}
     assert reads == SIGNALS_READ | SIGNALS_OPERATOR_READ  # the marketer gets SIGNALS_READ; the rest are writes
     assert {t["action"] for t in manifest["tools"] if t["effect_class"] == "write_reversible"} == {"write"}
-    assert {t["name"] for t in manifest["tools"] if t["effect_class"] == "high_risk"} == {"signals.profile.propose_activation"}
+    high_risk = {t["name"] for t in manifest["tools"] if t["effect_class"] == "high_risk"}
+    assert high_risk == {"signals.profile.propose_activation"}
     for t in manifest["tools"]:
         assert (JOB.parent / "manifests/signals" / t["input_schema"]).is_file()
 
