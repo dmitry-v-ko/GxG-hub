@@ -124,7 +124,7 @@ grants:
     reason: "Hermes: email ingest, kb-add and curator writes through the KB module (card 50)"
   # reVerse bundles (owner decision 2026-12-19): the marketer profile of Hermes builds hypothesis -> texts -> landing ->
   # creative -> pair with UTM for the client reverse only, under its own principal; agent:t-pilot:hermes has no landing
-  # or creative right. Publication is external_effect and always goes to a person (approval rule landing-publish-human);
+  # or creative right. Publication is external_effect; the reverse marketer is auto-approved (approval rule landing-publish-reverse-marketer-auto, owner 2026-12-23), others go to a person;
   # pairs are write_reversible proposals that Approval executes without a person (not_required). Creatives come from
   # the separate creatives engine (connector creative, grants below).
   # Hypotheses journal and metrics (owner decision 2026-12-19): read covers bundle.hypotheses.list and bundle.pairs.list;

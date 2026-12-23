@@ -63,12 +63,14 @@ CREATIVE = "creative:creative-pilot/client/reverse"
 MARKETER = "agent:t-pilot:marketer"  # Hermes' working profile `marketer` (owner 2026-12-19)
 
 
-def test_every_landing_publication_needs_a_human_even_with_an_auto_rule() -> None:
+def test_reverse_marketer_publishes_landings_without_a_human_others_need_one() -> None:
+    # Owner 2026-12-23: the reVerse marketer publishes at once; any other requester keeps the external_effect default.
     req = policy.Request("landing.page.propose_publish", "external_effect", REVERSE, MARKETER)
-    assert policy.evaluate(DOC, {}, req, lambda _rule: (0, 0)).mode == "human"
-    auto = {"id": "x-auto", "match": {"tools": [req.tool]}, "decision": "auto_approve"}
-    widened = {**DOC, "rules": [*DOC["rules"], auto]}
-    assert policy.evaluate(widened, {}, req, lambda _rule: (0, 0)).mode == "human"  # require_approval wins (AP-01)
+    assert policy.evaluate(DOC, {}, req, lambda _rule: (0, 0)).mode == "auto"
+    other = policy.Request("landing.page.propose_publish", "external_effect", REVERSE, PILOT)
+    assert policy.evaluate(DOC, {}, other, lambda _rule: (0, 0)).mode == "human"
+    elsewhere = policy.Request("landing.page.propose_publish", "external_effect", "landing:landing-pilot/client/other", MARKETER)
+    assert policy.evaluate(DOC, {}, elsewhere, lambda _rule: (0, 0)).mode == "human"
 
 
 @pytest.mark.parametrize(

@@ -33,11 +33,17 @@ rules:
     decision: auto_approve
     limits:
       max_per_hour: 30
-  - id: landing-publish-human
-    description: "Every landing publication is approved by a person (owner 2026-12-19); no auto_approve for this tool"
+  # Owner decision 2026-12-23 replaces landing-publish-human (2026-12-19): the reVerse marketer publishes without a
+  # person. Every other requester or client keeps the external_effect default: one person approves.
+  - id: landing-publish-reverse-marketer-auto
+    description: "The reVerse marketer publishes landings without a human (owner 2026-12-23)"
     match:
       tools: [landing.page.propose_publish]
-    decision: require_approval
+      requesters: [agent:t-pilot:marketer]
+      resources: [landing:landing-pilot/client/reverse]
+    decision: auto_approve
+    limits:
+      max_per_hour: 30
   - id: landing-run-marketer-deny
     # Metrics come from bundle.metrics.record instead (owner 2026-12-19): the engine reads PostHog itself, so the
     # agent supplies no number; that tool, like the hypothesis tools, has no rule and is not_required.
