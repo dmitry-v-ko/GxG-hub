@@ -4,7 +4,7 @@
   "required": ["client_ref", "style", "headline", "idempotency_key"],
   "properties": {
     "client_ref": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "minLength": 1, "maxLength": 40 },
-    "style": { "enum": ["glow-violet-square-1"] },
+    "style": { "enum": ["glow-violet-square-1", "glow-violet-landscape-1", "glow-violet-headline-square-1", "glow-violet-headline-landscape-1", "glow-violet-portrait-1", "glow-violet-headline-portrait-1"], "description": "Design 1 (headline, subline, button): glow-violet-square-1 1080x1080, glow-violet-portrait-1 1080x1920. Design 2 (one large headline only, subline and cta must be empty): glow-violet-headline-square-1 1080x1080, glow-violet-headline-portrait-1 1080x1920. Legacy 1920x1080 styles: glow-violet-landscape-1 and glow-violet-headline-landscape-1. Render both sizes of a design with the same texts." },
     "headline": { "type": "string", "minLength": 1, "maxLength": 70, "description": "Up to 4 lines; line breaks with \\n. Letters, digits, single spaces and basic punctuation only." },
     "subline": { "type": "string", "maxLength": 110 },
     "cta": { "type": "string", "maxLength": 24, "description": "Button text drawn in the image." },
