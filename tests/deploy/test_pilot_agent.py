@@ -143,8 +143,8 @@ def test_the_marketer_gets_only_its_landing_tools_and_its_own_status(monkeypatch
     monkeypatch.setenv("GXG_AGENT", "marketer")
     job = load_job()
     gateways = {
-        "landing.catalog.list": "landing",
-        "landing.published.search": "landing", "landing.page.propose_publish": "landing", "bundle.pairs.list": "landing",
+        "landing.catalog.list": "landing", "landing.published.search": "landing",
+        "landing.page.propose_publish": "landing", "bundle.pairs.list": "landing",
         "bundle.pair.create": "landing", "creative.image.render": "creative", "effects.status": "approval",
         "bundle.hypotheses.list": "landing", "bundle.hypothesis.create": "landing",  # hypotheses journal (2026-12-19)
         "bundle.hypothesis.update_status": "landing", "bundle.metrics.record": "landing",  # engine-read PostHog metrics
