@@ -146,6 +146,7 @@
     },
     "actions": [
       "tools.invoke.landing-t-pilot-landing-catalog-list",
+      "tools.invoke.landing-t-pilot-landing-published-search",
       "tools.invoke.landing-t-pilot-landing-page-propose-publish",
       "tools.invoke.landing-t-pilot-bundle-pairs-list",
       "tools.invoke.landing-t-pilot-bundle-pair-create",
@@ -167,7 +168,7 @@
     "resource_ids": [
       "*"
     ],
-    "reason": "Marketer agent (owner decision 2026-12-19, Hermes profile marketer): reVerse bundles of the client reverse only: landing catalogue, publication proposal (a person approves every one), bundle pairs, the hypotheses journal (list, create, status) and PostHog metrics entries the engine reads itself (bundle.metrics.record carries no numbers, owner 2026-12-19), creative render (its own gateway creative-t-pilot since the creative generator became a separate service, owner 2026-12-19) and the status of its own proposals; signals read only (pipeline.status, sources.list, profile.get, cards.query, stats.get, 2026-12-19), never a changing signals tool; prefixed names only; never bundle.run.add (agent-supplied run results), no Telegram, KB or Gmail"
+    "reason": "Marketer agent (owner decision 2026-12-19, Hermes profile marketer): reVerse bundles of the client reverse only: landing catalogue, published landing search, publication proposal (a person approves every one), bundle pairs, the hypotheses journal (list, create, status) and PostHog metrics entries the engine reads itself (bundle.metrics.record carries no numbers, owner 2026-12-19), creative render (its own gateway creative-t-pilot since the creative generator became a separate service, owner 2026-12-19) and the status of its own proposals; signals read only (pipeline.status, sources.list, profile.get, cards.query, stats.get, 2026-12-19), never a changing signals tool; prefixed names only; never bundle.run.add (agent-supplied run results), no Telegram, KB or Gmail"
   },
   {
     "id": "t-pilot.creative-engine",
