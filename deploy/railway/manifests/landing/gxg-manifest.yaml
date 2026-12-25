@@ -26,6 +26,13 @@
       "preview": { "title": "Publish landing pages", "fields": { "hypothesis": "Hypothesis", "variants": "Pages to publish" } }
     },
     {
+      "name": "landing.published.search", "version": "1.0.0", "title": "Search published landing pages",
+      "effect_class": "read", "action": "read",
+      "resource": { "type": "client", "from_arg": "client_ref", "resolve": "backend" },
+      "input_schema": "schemas/landing-published-search.input.json", "output_schema": "schemas/landing-published-search.output.json",
+      "limits": { "timeout_s": 20, "max_results": 100, "max_bytes": 131072 }
+    },
+    {
       "name": "bundle.pairs.list", "version": "1.0.0", "title": "List landing and creative pairs",
       "effect_class": "read", "action": "read",
       "resource": { "type": "client", "from_arg": "client_ref", "resolve": "backend" },

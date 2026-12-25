@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pages", "next_offset"],
+  "properties": {
+    "pages": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["url", "hypothesis", "variant"],
+        "properties": {
+          "url": { "type": "string" },
+          "hypothesis": { "type": "string" },
+          "variant": { "type": "string" },
+          "title": { "type": "string" },
+          "utm_campaign": { "type": "string" }
+        }
+      }
+    },
+    "next_offset": { "type": ["integer", "null"] }
+  }
+}

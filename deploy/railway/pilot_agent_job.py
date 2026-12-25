@@ -141,6 +141,7 @@ AGENT_ALLOWED = {  # other agents of the tenant: their own tool sets (owner deci
     # creative.image.render comes from the creatives engine's gateway creative-<tenant>, the rest from landing-<tenant>.
     "marketer": {
         "landing.catalog.list",
+        "landing.published.search",
         "landing.page.propose_publish",
         "bundle.pairs.list",
         "bundle.pair.create",
