@@ -58,6 +58,23 @@ def args_hash(arguments: Mapping[str, Any]) -> str:
     ).hexdigest()
 
 
+def oauth_transport_identity(context: Mapping[str, Any], user: str | None) -> tuple[str | None, list[str] | None]:
+    """Recover the caller from ContextForge's verified per-request OAuth context."""
+    server_id = context.get("oauth_server_id")
+    teams = context.get("teams")
+    if (
+        context.get("auth_method") == "oauth_access_token"
+        and context.get("is_authenticated") is True
+        and user
+        and context.get("email") == user
+        and isinstance(server_id, str)
+        and server_id
+        and isinstance(teams, list)
+    ):
+        return user, teams
+    return None, None
+
+
 def claims_for(
     cfg: Config,
     *,
