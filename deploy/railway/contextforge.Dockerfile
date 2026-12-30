@@ -6,7 +6,7 @@
 ARG TAILSCALE_IMAGE=tailscale/tailscale:v1.84.2
 FROM ${TAILSCALE_IMAGE} AS tailscale
 
-FROM ghcr.io/ibm/mcp-context-forge:v1.1.2@sha256:63eaf2348f4008ba5427dd2e52da7321dcfb4f89b97ddbfef111deb8f6e41ef2
+FROM ghcr.io/ibm/mcp-context-forge:v1.1.3@sha256:527b7e267387f8631d45380fcfec4a25f88e4b5a1a160ec80a1f3a8784f59c0f
 COPY gateway/contextforge/gxg_identity /app/plugins/gxg_identity
 COPY deploy/railway/entrypoint.sh /opt/gxg/entrypoint.sh
 COPY --from=tailscale /usr/local/bin/tailscaled /usr/local/bin/tailscale /usr/local/bin/
