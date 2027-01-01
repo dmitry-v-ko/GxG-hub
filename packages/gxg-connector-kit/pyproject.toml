@@ -39,3 +39,6 @@ only_mutate = [
 ]
 pytest_add_cli_args_test_selection = ["tests"]
 pytest_add_cli_args = ["-p", "no:cacheprovider", "-q"]
+# Mutants of the error reply in mcp.py need ~30 s to fail: on a slow runner the default limit turned them into timeouts
+# (the same constant as in approval/ and the connectors; a timeout still fails scripts/ci/mutmut.sh).
+timeout_constant = 60.0

@@ -116,6 +116,15 @@ def ok(resp: dict[str, Any]) -> dict[str, Any]:
     return sc
 
 
+def fresh_connections(
+    headers: dict[str, str] | None = None, timeout: httpx.Timeout | None = None, auth: httpx.Auth | None = None
+) -> httpx.AsyncClient:
+    """SSE client without pooled connections, as `Stand.http`: the SDK only logs a POST lost on a connection the gateway
+    has just closed, and the call then waits for its answer until the test times out."""
+    limits = httpx.Limits(max_keepalive_connections=0)
+    return httpx.AsyncClient(headers=headers, timeout=timeout or 60, auth=auth, limits=limits)
+
+
 @dataclass
 class Stand:
     state: dict[str, Any]
@@ -176,7 +185,10 @@ class Stand:
         self, path: str, method: str, params: dict[str, Any], token: str | None, extra: dict[str, str] | None
     ) -> dict[str, Any]:
         headers = ({"Authorization": f"Bearer {token}"} if token else {}) | (extra or {})
-        async with sse_client(CF + path, headers=headers) as (read, write), ClientSession(read, write) as session:
+        async with (
+            sse_client(CF + path, headers=headers, httpx_client_factory=fresh_connections) as (read, write),
+            ClientSession(read, write) as session,
+        ):
             await session.initialize()
             try:
                 if method == "tools/list":
@@ -277,7 +289,7 @@ class Stand:
     def wait_demo_ready(self, timeout_s: float = 90) -> None:
         deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
-            if "healthy" in sh("docker", "inspect", "-f", "{{.State.Health.Status}}", self.container("demo")):
+            if sh("docker", "inspect", "-f", "{{.State.Health.Status}}", self.container("demo")).strip() == "healthy":
                 return
             time.sleep(1)
         raise AssertionError("demo did not become healthy")

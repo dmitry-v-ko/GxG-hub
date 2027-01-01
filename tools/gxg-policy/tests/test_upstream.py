@@ -14,10 +14,10 @@ import yaml
 
 from gxg_connector_kit import canonical
 from gxg_connector_kit.svc_jwt import parse_registry
-from gxg_policy.bundle import BUNDLE, build
+from gxg_policy.bundle import BUNDLE, build, bundle_doc
 from gxg_policy.diff import diff
 from gxg_policy.lint import lint, schema_sha256
-from gxg_policy.load import validator
+from gxg_policy.load import Finding, validator
 
 HERE = Path(__file__).parent
 GOOD = HERE / "good"
@@ -116,6 +116,61 @@ def test_bad_markup(tmp_path: Path, change: dict[str, Any], code: str) -> None:
     assert code in codes(tmp_path, [{**SEND, **change}])
 
 
+def test_every_markup_error_is_reported_with_its_place(tmp_path: Path) -> None:
+    """One manifest, one error per tool: an unreadable schema of one tool does not hide the errors of the next ones."""
+    schemas = {
+        "list.json": [1],
+        "float.json": {"type": "object", "x": 1.5},
+        "nested.json": {"type": "object", "properties": {"msg": {"type": "object", "properties": {"to": {}}}}},
+        "leaf.json": {"type": "object", "properties": {"any": True, "to": {"type": "string"}}},
+    }
+
+    def tool(n: int, file: str, path: str | None, **change: Any) -> dict[str, Any]:
+        resource = {"type": "recipient"} | ({} if path is None else {"path": path})
+        good = file in ("nested.json", "leaf.json")
+        digest = schema_sha256(schemas[file]) if good else "0" * 64
+        base = {k: v for k, v in SEND.items() if k != "forbidden_args"}
+        return {**base, "name": f"gmail.t{n}.propose", "input_schema": file, "input_schema_sha256": digest} | {
+            "resource": resource,
+            **change,
+        }
+
+    tools = [
+        tool(0, "missing.json", "$.to"),
+        tool(1, "list.json", "$.to"),
+        tool(2, "float.json", "$.to"),
+        tool(3, "leaf.json", "$.to", input_schema_sha256="0" * 64),
+        tool(4, "leaf.json", "$.to", effect_class="write_reversible", action="write"),
+        tool(5, "leaf.json", None),
+        tool(6, "leaf.json", "$.to.name"),  # a property without `properties`
+        tool(7, "leaf.json", "$.any.name"),  # a boolean subschema
+        tool(8, "nested.json", "$.msg.to", forbidden_args=["msg"]),  # the root argument carries the resource
+        tool(9, "nested.json", "$.msg.to", forbidden_args=["to"]),  # another argument: fine
+    ]
+    paths = setup(tmp_path, tools)
+    for name, schema in schemas.items():
+        (tmp_path / "gmail" / name).write_text(json.dumps(schema))
+    file = str(paths[1])
+    missing = tmp_path / "gmail/missing.json"
+    got = [f for f in lint(tmp_path / "policies", paths).findings if f.file == file]
+    assert got == [
+        Finding(file, "tools[0].input_schema", "input-schema", f"[Errno 2] No such file or directory: '{missing}'"),
+        Finding(file, "tools[1].input_schema", "input-schema", "not a JSON Schema of an object"),
+        Finding(file, "tools[2].input_schema", "input-schema", "not allowed in a bundle (float or unsafe int): 1.5"),
+        Finding(
+            file,
+            "tools[3].input_schema_sha256",
+            "schema-hash",
+            f"the file hashes to {schema_sha256(schemas['leaf.json'])}",
+        ),
+        Finding(file, "tools[4].action", "upstream-direct", "an upstream effect is only proposed"),
+        Finding(file, "tools[5].resource.path", "no-resource-path", "an effect needs resource.path"),
+        Finding(file, "tools[6].resource.path", "unknown-resource-arg", "$.to.name: not in the schema"),
+        Finding(file, "tools[7].resource.path", "unknown-resource-arg", "$.any.name: not in the schema"),
+        Finding(file, "tools[8].forbidden_args", "forbidden-resource", "the resource is forbidden"),
+    ]
+
+
 def test_nested_resource_path(tmp_path: Path) -> None:
     schema = {"type": "object", "properties": {"msg": {"type": "object", "properties": {"to": {"type": "string"}}}}}
     tool = {**SEND, "resource": {"type": "recipient", "path": "$.msg.to"}, "input_schema_sha256": schema_sha256(schema)}
@@ -136,19 +191,62 @@ def test_kind_and_contract_must_match(tmp_path: Path) -> None:
     mcc = {k: v for k, v in SEND.items() if k not in ("forbidden_args", "input_schema_sha256", "upstream_tool")}
     mcc["resource"] = {"type": "recipient"}
     mcc["executes_via"] = "gmail.send_email.execute"
-    assert "contract-kind" in codes(tmp_path, [mcc], contract="gxg-mcp-connector/v1")
+    paths = setup(tmp_path, [mcc], contract="gxg-mcp-connector/v1")
+    reg = tmp_path / "policies/platform/registry.yaml"
+    message = "upstream_mcp with a gxg-mcp-connector/v1 manifest"
+    where = ("platform/registry.yaml", f"services[{len(yaml.safe_load(reg.read_text())['services']) - 1}].kind")
+    assert lint(tmp_path / "policies", paths).findings == [Finding(*where, "contract-kind", message)]
+
+
+def test_a_connector_service_with_upstream_markup_is_refused(tmp_path: Path) -> None:
+    paths = setup(tmp_path)
+    reg = tmp_path / "policies/platform/registry.yaml"
+    doc = yaml.safe_load(reg.read_text())
+    demo = next(s for s in doc["services"] if s["id"] == "demo")
+    doc["services"] = [{**demo, "id": "gmail"}]
+    reg.write_text(yaml.safe_dump(doc))
+    assert (
+        Finding(
+            "platform/registry.yaml",
+            "services[0].kind",
+            "contract-kind",
+            "connector with a gxg-upstream-mcp/v1 manifest",
+        )
+        in lint(tmp_path / "policies", paths).findings
+    )
 
 
 def test_connector_manifest_rejects_upstream_fields(tmp_path: Path) -> None:
     # In an MCC manifest `upstream_tool` would satisfy the schema instead of executes_via: lint refuses it.
     tool = {k: v for k, v in SEND.items() if k != "input_schema_sha256"}
-    assert "upstream-field" in codes(tmp_path, [tool], contract="gxg-mcp-connector/v1")
+    tool["resource"] = {"type": "recipient", "path": "$.to", "normalize": "lower"}
+    paths = setup(tmp_path, [tool], contract="gxg-mcp-connector/v1")
+    extra = ["upstream_tool", "forbidden_args", "resource.path", "resource.normalize"]
+    assert [f for f in lint(tmp_path / "policies", paths).findings if f.file == str(paths[1])] == [
+        Finding(str(paths[1]), "tools[0]", "upstream-field", f"upstream-only fields in a connector: {extra}")
+    ]
 
 
 def test_upstream_service_without_markup_is_a_warning(tmp_path: Path) -> None:
     paths = setup(tmp_path)
     pol = lint(tmp_path / "policies", paths[:1])
-    assert [(f.code, f.level) for f in pol.findings if f.code == "no-markup"] == [("no-markup", "warning")]
+    at = f"services[{len(pol.platform[1]['services']) - 1}].id" if pol.platform else ""
+    assert pol.findings == [
+        Finding("platform/registry.yaml", at, "no-markup", "no markup: every tool stays closed", "warning")
+    ]
+    doc = bundle_doc(pol, "0" * 40, "2026-12-02T10:00:00Z")  # the service is in the bundle, with no tool open
+    assert {s["id"]: s for s in doc["platform"]["services"]}["gmail"]["tools"] == []
+
+
+def test_the_bundle_does_not_share_the_markup_with_the_loaded_manifest(tmp_path: Path) -> None:
+    pol = lint(tmp_path / "policies", setup(tmp_path))
+    before = copy.deepcopy(pol.manifests["gmail"])
+    doc = bundle_doc(pol, "0" * 40, "2026-12-02T10:00:00Z")
+    send = {s["id"]: s for s in doc["platform"]["services"]}["gmail"]["tools"][0]
+    send["resource"]["path"] = "$.cc"
+    send["preview"]["fields"].clear()
+    send["input_schema"]["properties"].clear()
+    assert pol.manifests["gmail"] == before
 
 
 def test_schemas() -> None:
@@ -197,8 +295,19 @@ def test_diff_markup_changes(tmp_path: Path) -> None:
     wide = {e["change"] for e in r["widening"]}
     assert {"resource_changed", "forbidden_args_removed", "added", "gateway_changed"} <= wide
     assert {e["change"] for e in r["narrowing"]} == {"forbidden_args_added"}
-    back = diff(head[0], base[0], head[1], base[1])
-    assert "forbidden_args_removed" in {e["change"] for e in back["widening"]}
+    tool = {"tenant": None, "kind": "tool", "connector": "gmail", "tool": "gmail.send_email.propose"}
+    removed = {**tool, "change": "forbidden_args_removed", "forbidden_args": ["cc"]}
+    added = {**tool, "change": "forbidden_args_added", "forbidden_args": ["x"]}
+    assert removed in r["widening"] and r["narrowing"] == [added]
+
+
+def test_diff_another_upstream_tool_is_widening(tmp_path: Path) -> None:
+    base = _tree(tmp_path / "b", [SEND])
+    head = _tree(tmp_path / "h", [{**SEND, "upstream_tool": "send_raw"}])
+    r = diff(base[0], head[0], base[1], head[1])
+    assert [(e["change"], e["base"], e["head"]) for e in r["widening"]] == [
+        ("upstream_tool_changed", "send_email", "send_raw")
+    ]
 
 
 def test_diff_schema_change_is_widening(tmp_path: Path) -> None:

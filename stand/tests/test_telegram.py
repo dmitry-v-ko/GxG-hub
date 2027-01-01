@@ -238,13 +238,13 @@ def test_sc10_nothing_granted_and_bad_bundle_are_refused_before_the_service(stan
     assert ok(call(stand, ALPHA_READER, THREAD, {"chat_ref": REF["a-partners"]}))["messages"]
 
 
-def _wait_ready(stand: Stand, timeout_s: float = 90) -> None:
+def _wait_ready(stand: Stand, service: str = "telegram", timeout_s: float = 90) -> None:
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
-        if "healthy" in sh("docker", "inspect", "-f", "{{.State.Health.Status}}", stand.container("telegram")):
+        if sh("docker", "inspect", "-f", "{{.State.Health.Status}}", stand.container(service)).strip() == "healthy":
             return
         time.sleep(1)
-    raise AssertionError("telegram did not become healthy")
+    raise AssertionError(f"{service} did not become healthy")
 
 
 # AC-M11-01: SC-09; AC-M11-05 --------------------------------------------------------------------
@@ -437,13 +437,15 @@ def test_mc02_thread_and_collect_page_to_the_end(stand: Stand) -> None:
 @pytest.mark.parametrize("seconds", [1, 7, 3600])
 def test_ac_m11_04_flood_wait_is_rate_limited_with_telegrams_delay(stand: Stand, seconds: int) -> None:
     """The service's sync records Telegram's flood wait (connection_state.retry_after): collect is rate_limited with
-    the remaining delay (± 1 s; a call through ContextForge takes well under a second); reads are flagged."""
+    the remaining delay (± 1 s, less the time the call itself took); reads are flagged."""
     try:
         for path in ("/rpc", paths(stand, ALPHA_READER)["virtual_server"]):
+            armed = time.monotonic()
             defer("svc-alpha", seconds)  # re-armed before every call: a 1 s window must not end mid-loop
             err = gxg_error(call(stand, ALPHA_READER, COLLECT, {"chat_ref": REF["a-partners"]}, path=path))
             assert err and (err["code"], err["retryable"]) == ("rate_limited", True), (path, err)
-            assert seconds - 1 <= err["retry_after_s"] <= seconds, err
+            elapsed = time.monotonic() - armed
+            assert seconds - 1 - elapsed <= err["retry_after_s"] <= seconds, (elapsed, err)
             jsonschema.validate(err, ERROR)
             for upstream, args in ((SEARCH, {"query": "status"}), (THREAD, {"chat_ref": REF["a-partners"]})):
                 defer("svc-alpha", 3600)  # reads only flag the deferral; the delay value is checked on collect
@@ -472,6 +474,8 @@ def test_mc03_archive_down_is_temporarily_unavailable_through_contextforge(stand
                 jsonschema.validate(err, ERROR)
     finally:
         sh("docker", "compose", "start", "telegram-archive")
+        # The connector's own health still says "healthy" from before the stop: wait for the archive first.
+        _wait_ready(stand, "telegram-archive")
         _wait_ready(stand)
     assert ok(call(stand, ALPHA_READER, THREAD, {"chat_ref": REF["a-partners"]}))["messages"]
 

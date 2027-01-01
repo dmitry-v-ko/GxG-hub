@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -243,3 +244,13 @@ def test_duplicate_tool_inside_one_manifest_fails_the_diff(tmp_path: Path) -> No
     cmd = [sys.executable, "-m", "gxg_policy.cli", "diff", str(case / "base"), str(case / "base")]
     r = subprocess.run([*cmd, "--head-connectors", str(head)], capture_output=True, text=True, check=False)
     assert r.returncode == 2 and "[duplicate-tool]" in r.stderr
+
+
+def test_a_disabled_extension_is_narrowing() -> None:
+    def tenant(*enabled: str) -> dict[str, Any]:
+        return {"grants": [], "extensions": {"enabled": list(enabled)}}
+
+    d = _Diff()
+    d.grants("t-x", tenant("telegram:chats.history", "telegram:chats.members"), tenant("telegram:chats.history"))
+    entry = {"tenant": "t-x", "kind": "extension", "change": "removed", "capability": "telegram:chats.members"}
+    assert (d.widening, d.narrowing) == ([], [entry])
