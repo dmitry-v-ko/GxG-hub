@@ -1360,3 +1360,114 @@ Decided by the owner, 2026-12-19. Design only; no data is deleted now.
   last card that points to them; a longer fixed term (for example 90 days);
   or until a consumer takes the person into its own system (for example the
   CRM), after which the module deletes its copy.
+
+## 20. Next architecture steps after the first deploy (owner request, 2026-12-20)
+
+**State.** The first version runs on `hermes-eu-01` with collection, paid runs
+and CRM writes off. Built and merged: several profiles per tenant with
+independent scores and exclusions (16.2), on-request enrichment (18), search
+tuning (14), the three branch consumers behind their own ports (16.6, 16.7) and
+an end-to-end tracer test. Nothing in this section enables collection, paid
+runs or CRM writes; each still needs its own owner "да".
+
+### 20.1 Money held by jobs the queue gave up on
+
+Every paid trip reserves its ceiling before it starts: a fetch job under its job
+id, an enrichment under its run key. A job that dies in the queue (3 lease
+expiries or 3 thrown errors) never settles, so its money stays reserved until
+the month ends and an enrichment card stays `pending`.
+
+- **Done (gxg-signals-service #23).** The next enrichment request for a card
+  whose job died marks it `failed`, keeps the reserved ceiling as spent and
+  starts a new attempt; a request that meets a failed card gets
+  `enrichment_failed` instead of waiting forever.
+- **R1. Reservation sweeper in the tick.** Once an hour the scheduler closes
+  every open reservation whose job is `failed`, with or without a new request.
+  Amount: 0 when the start journal has no provider run for the key; the run's
+  usage when the provider reports it; otherwise the ceiling. A dead enrichment
+  card becomes `failed`; each close is an event with the reason.
+- **R2. Settle by the start journal in the workers too.** A trip that failed
+  before any start was recorded settles at 0, not at the ceiling.
+- **R3. The lease outlives the trip.** A trip can poll for about 23 minutes
+  (40 polls of 15 s plus Hub timeouts) under a 15-minute lease, so a slow run
+  can be taken by a second worker. The worker renews its lease while it polls;
+  the start journal already stops a second provider start.
+
+### 20.2 Parallel scoring
+
+Now one score job per card scores the active profiles one after another, and a
+failure of one profile retries the whole job (finished profiles are skipped).
+
+- **Fan-out.** One score job per (card, active profile version), created in
+  the same transaction as the card. The score workers then work on profiles in
+  parallel, a failure retries only its own profile, and cost stays per
+  profile. A unique key on (tenant, card, profile version) prevents duplicates.
+  Exclusions stay a pre-check without a model call.
+- **Load.** 3 profiles and 10,000 cards a day give 30,000 small jobs a day;
+  the Postgres queue (`SKIP LOCKED`) handles this. The high-water mark keeps
+  counting unscored cards, so the overload rules (section 6) do not change.
+
+### 20.3 Rescoring for a new profile or a new version
+
+Now a newly activated profile scores only cards collected after it.
+
+- **Backfill on activation.** Activation queues score jobs for the tenant's
+  cards of the last 7 days (inside the 14-day retention), newest first, at
+  most 2,000 per activation, behind fresh cards in the queue.
+- **Cost before approval.** The activation preview shows the number of cards
+  and the expected cost (count × the average cost of one score over the last
+  7 days), so the owner approves the profile and its backfill cost together.
+  Scoring gets its own budget line (`scoring`); a backfill that does not fit
+  is cut to what fits, and the cut is shown.
+- **Reuse.** A new version that changes only the threshold reuses the stored
+  raw scores (exact dry run, 16.2): no model call, no cost.
+- **Delivery.** Backfilled passes reach the profile's branch once, like fresh
+  ones, with the card's own date, so freshness (16.9) still applies.
+
+### 20.4 Storage and CRM
+
+The consumers already have their ports (`ObjectStorePort`,
+`SelectedPeoplePort`); only adapters and a place to run are missing.
+
+- **Seed storage.** One `s3-files` adapter (16.6). No bucket exists yet.
+  Recommendation: a self-hosted S3-compatible store on `hermes-eu-01`, covered
+  by the server backups, with no external cost. The bucket is the owner's
+  choice; changing it later changes only the adapter.
+- **CRM.** Hub has no Twenty connector yet. Needed: (a) a Hub connector `crm`
+  for our Twenty with `crm.person.find` (read) and
+  `crm.person.upsert_selection` (effect, auto-approved only for the signals
+  consumer, 16.7); (b) the `twenty-via-hub` adapter with the outbox and one
+  rate-capped writer (16.8). The consumer holds no CRM credentials.
+- **Where the consumers run.** One container `signals-consumers` on the VDS
+  runs the three branches on a schedule; the person judge is one model call
+  through the Mastra adapter; enrichment goes through the module's tools.
+  Consumers import nothing from the module (enforced by the architecture test).
+- **Personal data.** The CRM record holds public profile facts and the
+  selection evidence; the consumer keeps no copy of people. Seeds hold post
+  text, author and link and are kept indefinitely (16.6).
+
+### 20.5 Order
+
+1. **Money safety (R1–R3).** The only step that prevents a real loss; it must
+   be in place before any paid run is switched on.
+2. **Parallel scoring (20.2).** Rescoring builds on per-profile jobs.
+3. **Rescoring with the cost preview (20.3).**
+4. **Seed storage (20.4).** After the owner picks the bucket; no personal data.
+5. **CRM connector and consumer runtime (20.4).** Writes stay off until the
+   owner says "да".
+
+### 20.6 First step and its done criterion
+
+**First step:** R1 (reservation sweeper in the tick) and R3 (lease renewal
+while polling), with R2 as part of R1.
+
+**Done when**, on Postgres in `npm run check`:
+- a fetch job and an enrichment job that die in the queue, one before the
+  provider start and one after it, have their reservations closed within one
+  scheduler tick: 0 for the one never started, the run's usage or the ceiling
+  for the started one;
+- the dead enrichment card is `failed` and can be ordered again; every close is
+  an event with its reason;
+- a trip longer than the lease keeps its lease and is never started twice;
+- the check is green on the head commit, and the version is deployed with
+  collection still off.
