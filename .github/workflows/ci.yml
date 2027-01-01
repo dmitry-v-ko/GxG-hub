@@ -116,7 +116,8 @@ jobs:
   telegram-upstream:
     # ADR-0004: notification when gxg_agents_v2 changes the telegram_archive schema after the pinned commit
     # (connectors/telegram/archive/SOURCE.md). Runs on schedule too, so drift fails a run without a Hub push.
-    # Needs GXG_AGENTS_V2_TOKEN: read-only (contents) token for dmitry-v-ko/gxg_agents_v2; without it the job fails.
+    # Needs GXG_AGENTS_V2_DEPLOY_KEY: the private half of a read-only deploy key of dmitry-v-ko/gxg_agents_v2; without
+    # it the job fails. A deploy key reads this one repository and does not expire (the PAT before it did, 2026-12-26).
     # On the nightly schedule too (drift without a Hub push), not on the 6-hourly bundle one.
     if: github.event_name != 'schedule' || github.event.schedule == '23 1 * * *'
     runs-on: ubuntu-24.04  # pinned: ubuntu-latest is 26.04 without postgresql-16
@@ -128,7 +129,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: dmitry-v-ko/gxg_agents_v2
-          token: ${{ secrets.GXG_AGENTS_V2_TOKEN }}
+          ssh-key: ${{ secrets.GXG_AGENTS_V2_DEPLOY_KEY }}
           path: upstream/gxg_agents_v2
           fetch-depth: 0
           persist-credentials: false
@@ -236,7 +237,7 @@ jobs:
       || (github.event_name == 'schedule' && github.event.schedule == '23 1 * * *')
       || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'mutmut'))
     runs-on: ubuntu-24.04  # pinned: ubuntu-latest is 26.04 without postgresql-16
-    timeout-minutes: 240
+    timeout-minutes: 350  # a full run takes up to 3 h 50 min (2027-01-01); the hosted limit is 360
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

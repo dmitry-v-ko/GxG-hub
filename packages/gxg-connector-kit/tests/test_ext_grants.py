@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from kit_testing import BundleKit, Clock
+from kit_testing import BundleKit, Clock, iso
 
 from gxg_connector_kit.grants import BundleError, BundleStore, ExtGrantResolver, ext_group_covers
 
@@ -89,6 +89,26 @@ def test_expired_group_grant_is_denied(kit: BundleKit, clock: Clock) -> None:
     g = _g("ext-x", [HERMES], [READ])
     g["expires_at"] = "2020-01-01T00:00:00Z"
     assert not _store(kit, clock, [g]).ext_check("t-alpha", HERMES, READ, CHAT).allowed
+
+
+def test_group_grant_ends_at_its_expiry_while_read_goes_on(kit: BundleKit, clock: Clock) -> None:
+    g = _g("ext-x", [HERMES], [READ], [READ])
+    g["expires_at"] = iso(clock.t + 60)
+    s = _store(kit, clock, [_g("read", [HERMES], [], ["read"]), g])
+    assert s.ext_check("t-alpha", HERMES, READ, CHAT).grant_id == "ext-x"
+    clock.t += 60  # the instant itself is already too late
+    assert s.check("t-alpha", HERMES, "read", CHAT).allowed
+    assert not s.ext_check("t-alpha", HERMES, READ, CHAT).allowed
+
+
+@pytest.mark.parametrize(
+    ("resource", "allowed"),
+    [("telegram:tg-main/chat/*", True), (OTHER_CHAT, False)],  # a mask of the chat's type; another chat only
+)
+def test_group_grant_on_a_mask(kit: BundleKit, clock: Clock, resource: str, allowed: bool) -> None:
+    g = _g("ext-mask", [HERMES], [READ], [READ]) | {"resources": [resource]}
+    s = _store(kit, clock, [_g("read", [HERMES], [], ["read"]), g])
+    assert s.ext_check("t-alpha", HERMES, READ, CHAT).allowed is allowed
 
 
 def test_record_enablement_is_per_tenant_and_off_by_default(store: BundleStore) -> None:

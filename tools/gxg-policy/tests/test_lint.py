@@ -16,7 +16,7 @@ import yaml
 
 from gxg_policy import lint as lint_module
 from gxg_policy.lint import _Linter, agent_tenant, default_manifests, expand, lint, rid_overlap, seconds
-from gxg_policy.load import REPO_ROOT, load, parse_yaml
+from gxg_policy.load import REPO_ROOT, Finding, load, parse_yaml
 
 HERE = Path(__file__).parent
 REPO = REPO_ROOT
@@ -360,11 +360,10 @@ def test_ext_mask_and_pii_without_expiry_are_warnings_not_errors(tmp_path: Path)
         f"  - {{id: g1, subjects: [agent:t-x:a], actions: [ext:read], resources: ['telegram:tg/chat/*'], {TERM}}}\n"
         "  - {id: g2, subjects: [agent:t-x:a], actions: ['ext:read:pii'], resources: ['telegram:tg/chat/c1']}\n",
     )
-    r = lint(root, [], NOW)
-    assert r.errors == []
-    assert [(f.path, f.code, f.level) for f in r.findings] == [
-        ("grants[0].resources[0]", "ext-mask-wide", "warning"),
-        ("grants[1]", "ext-pii-no-expiry", "warning"),
+    file = "tenants/t-x.yaml"
+    assert lint(root, [], NOW).findings == [
+        Finding(file, "grants[0].resources[0]", "ext-mask-wide", "ext:* on a mask `<type>/*`", "warning"),
+        Finding(file, "grants[1]", "ext-pii-no-expiry", "ext:read:pii (phone, photos) without expires_at", "warning"),
     ]
 
 
@@ -375,3 +374,17 @@ def test_ext_read_on_a_single_chat_with_expiry_is_clean(tmp_path: Path) -> None:
         f"resources: ['telegram:tg/chat/c1'], {TERM}}}\n",
     )
     assert lint(root, [], NOW).findings == []
+
+
+def test_extensions_enabled_entries_are_unique_and_match_a_connection_domain(tmp_path: Path) -> None:
+    grant = f"  - {{id: g1, subjects: [agent:t-x:a], actions: [read], resources: ['telegram:tg/chat/c1'], {TERM}}}\n"
+    pol = load(_tg_tenant(tmp_path, grant))
+    file, doc = pol.tenants["t-x"]
+    # The schema already refuses a repeated entry and a second colon; the linter does not rely on it.
+    doc["extensions"] = {"enabled": ["telegram:a:b", "telegram:a:b", "kb:search"]}
+    linter = _Linter(pol, NOW)
+    linter.tenant_file(file, doc)
+    assert linter.out == [
+        Finding(file, "extensions.enabled[1]", "duplicate-id", "duplicate extensions.enabled entry id 'telegram:a:b'"),
+        Finding(file, "extensions.enabled[2]", "ext-domain", "no connection with the domain of 'kb:search'"),
+    ]

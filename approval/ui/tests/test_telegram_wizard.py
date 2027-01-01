@@ -304,7 +304,7 @@ def test_invalid_input_is_refused_before_the_api(ui: Ui) -> None:
 
 def test_scope_is_at_most_the_limit_of_known_chats(ui: Ui, monkeypatch: pytest.MonkeyPatch) -> None:
     assert ui_app.TG_SCOPE_MAX == 20  # go-live 2026-12-03, equals SCOPE_MAX of gxg-telegram-service
-    monkeypatch.setattr(ui_app, "TG_SCOPE_MAX", 3)  # the fake account has four chats
+    monkeypatch.setattr(ui_app, "TG_SCOPE_MAX", 2)  # exactly two chats are still accepted below
     ui.fake.state.update(authorized=True)
     r = ui.post("scope", chat=["c:alpha", "c:beta", "c:gamma", "c:delta"])
     assert r.status_code == 400 and ui_app.TOO_MANY_CHATS in r.text
